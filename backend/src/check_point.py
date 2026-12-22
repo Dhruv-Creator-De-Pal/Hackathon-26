@@ -1,0 +1,1 @@
+# This file contins all the cheks performed on the extracted email info 

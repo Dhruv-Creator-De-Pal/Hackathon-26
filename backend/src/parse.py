@@ -2,6 +2,7 @@
 # This file are for parseig the emails into the ready only mode to get the latest email form the mail service 
 lazy import base64
 lazy import sqlite3
+lazy import time
 lazy from email import policy
 lazy from email.parser import BytesParser
 lazy from googleapiclient.discovery import build
@@ -68,6 +69,20 @@ def fetch_email_content(msg_id):
         "text": "\n".join(body_parts["text"]),
         "html": "\n".join(body_parts["html"]),
     }
+
+# makes sure to keep checking the latest emails and keep next one ready 
+def iter_new_email_contents():
+    for msg_id in fetch_mail_G():
+        yield {"id": msg_id, **fetch_email_content(msg_id)}
+
+
+def poll_new_email_contents(poll_seconds=10):
+    while True:
+        for email in iter_new_email_contents():
+            yield email
+            db.execute("INSERT OR IGNORE INTO seen (id) VALUES (?)", (email["id"],))
+            db.commit()
+        time.sleep(poll_seconds)
 
 
 
