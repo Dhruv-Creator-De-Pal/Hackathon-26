@@ -14,10 +14,17 @@ Python Gmail API email-processing code.
 If the deployment platform uses `backend/` as its service root, use
 `pip install -r requirements.txt` as its install command.
 
-## Deployment status
+## Run the checker
 
-The dependency list is ready, but the backend is not yet a deployable service:
-`src/main.py` is empty, and `src/parse.py` starts an interactive local-browser
-OAuth flow when imported. A hosted, headless deployment needs a process entry
-point and a deployment-compatible OAuth flow. Keep OAuth credentials in the
-platform's secret configuration, not in Git.
+From the project root, start the Gmail checker with:
+
+```sh
+python3 -m backend.src.main
+```
+
+The current startup is blocked until the GeoLite MMDB files referenced at the
+bottom of `src/check_point.py` are available at the expected paths. After that,
+live mode uses the interactive local-browser OAuth flow in `src/parse.py` and
+requires `credentials.json` in the project root. Keep real OAuth credentials
+private. This is a command-line prototype, not yet a hosted service or web
+dashboard.

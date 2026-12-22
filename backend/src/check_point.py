@@ -4,10 +4,13 @@ lazy from email import policy
 lazy from email.parser import BytesParser
 lazy from email.utils import parseaddr
 lazy import tldextract,difflib,ipaddress
-
-lazy from bs4 import BeautifulSoup
 lazy import re
-
+lazy from bs4 import BeautifulSoup
+lazy from .scores import calculate_score
+lazy import geoip2.database
+lazy from whoisit import ip
+lazy import whoisit
+lazy from datetime import datetime, timezone
 
 # To check if the sender domain is into the top domain list (of registered domain)
 def domain(addr):
@@ -19,6 +22,14 @@ RULES = {
     "urgency": r"\b(urgent|immediately|within 24 hours|suspended)\b",
     "money":   r"(₹|\b(rs\.?|inr|payment|invoice|bank account)\b)",
     "secrets": r"\b(otp|password|pin|cvv)\b",
+}
+
+FINDING_POINTS = {
+    "urgency": 15,
+    "money": 20,
+    "secrets": 25,
+    "password_field": 20,
+    "hidden_content": 15,
 }
 
 
@@ -53,6 +64,30 @@ def check_email(email_data):
         if (match := re.search(pattern, text, re.I))
     }
 
+    findings = []
+    for name, matched_text in hits.items():
+        findings.append({
+            "code": name,
+            "description": f"Email text contains suspicious {name} language: {matched_text}",
+            "points": FINDING_POINTS[name],
+        })
+
+    if has_password:
+        findings.append({
+            "code": "password_field",
+            "description": "Email asks for information through an HTML password field",
+            "points": FINDING_POINTS["password_field"],
+        })
+
+    if hidden:
+        findings.append({
+            "code": "hidden_content",
+            "description": "Email contains HTML content hidden with display:none",
+            "points": FINDING_POINTS["hidden_content"],
+        })
+
+    score = calculate_score(findings)
+
     return {
         "id": msg_id,
         "raw": raw,
@@ -67,6 +102,8 @@ def check_email(email_data):
         "has_password": has_password,
         "hidden": hidden,
         "hits": hits,
+        "findings": findings,
+        "score": score,
     }
 
 
@@ -76,3 +113,19 @@ def run_checks():
 
     for email_data in poll_new_email_contents():
         yield check_email(email_data)
+
+
+city_db = geoip2.database.Reader("data/GeoLite2-City.mmdb")
+asn_db = geoip2.database.Reader("data/GeoLite2-ASN.mmdb")
+
+c = city_db.city(ip)
+c.country.name, c.city.name
+c.location.latitude, c.location.longitude
+asn_db.asn(ip).autonomous_system_organization
+
+whoisit.bootstrap(overrides=True)
+d = whoisit.domain("example.com")
+
+created = d["registration_date"]
+age_days = (datetime.now(timezone.utc) - created).days if created else None
+registrar = d["entities"].get("registrar", [{}])[0].get("name")
