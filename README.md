@@ -1,11 +1,10 @@
 # Hackathon 26
 
-Starter for a Python-based email security scanner. The backend currently has a health endpoint and uses only the Python standard library.
+Python-based email security scanner hackathon starter.
 
-## Run
+## Project layout
 
-```sh
-python3 backend/main.py
-```
+- `backend/` — Python API and backend-specific setup.
+- `frontend/` — frontend app and frontend-specific setup.
 
-The server listens on `http://127.0.0.1:8000`. Check `/health` for a JSON health response.
+Application files belong in their respective folders. Repository-wide files such as `.gitignore` and this overview stay at the root.
