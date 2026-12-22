@@ -15,17 +15,19 @@
 		{"id":"8ae5c277f29f50b7","x":-965,"y":370,"width":250,"height":60,"type":"text","text":"Score and report \n"},
 		{"id":"8e65d21a08b3fa7f","x":-1125,"y":-1187,"width":250,"height":60,"type":"text","text":"Python  based scanner \n"},
 		{"id":"15188b4d7997ec96","x":-120,"y":-1000,"width":250,"height":60,"type":"text","text":"Library for all these steps "},
-		{"id":"2fdd9ec0c70f9df7","x":-48,"y":-791,"width":250,"height":60,"type":"text","text":"mail-parser "},
+		{"id":"2fdd9ec0c70f9df7","x":-48,"y":-791,"width":250,"height":60,"type":"text","text":"google-api-python-client google-auth-oauthlib google-auth\n\n  \n\nimport google.auth"},
 		{"id":"99c6aa2fbcb2cc36","x":-18,"y":-612,"width":250,"height":60,"type":"text","text":"mail-parser(included)"},
 		{"id":"f9643e0ad5bee64b","x":-9,"y":-344,"width":250,"height":60,"type":"text","text":"authheaders"},
 		{"id":"b2049080b70e4ad0","x":342,"y":-77,"width":250,"height":60,"type":"text","text":"GeoLite2"},
 		{"id":"cf21f9ca0f65b3de","x":356,"y":169,"width":250,"height":60,"type":"text","text":"whoisit\n"},
-		{"id":"241933c8290d487c","x":-460,"y":788,"width":252,"height":104,"type":"text","text":"Create a report based of the alarm onto the perticular email which is flaged "},
-		{"id":"186fd839e866473a","x":-60,"y":676,"width":250,"height":112,"type":"text","text":"Make the dashboard or slack integration to alert the relevant position for the same "},
-		{"id":"64b3878dd417f6fd","x":592,"y":417,"width":250,"height":60,"type":"text","text":"context window and "},
-		{"id":"1dc4b421a55b6bc5","x":369,"y":668,"width":250,"height":60,"type":"text","text":""},
-		{"id":"d40430a41d8bc9d7","x":-240,"y":387,"width":250,"height":60,"type":"text","text":"fit AI somewhere to make things AI frendly "},
-		{"id":"72e3e50744c27d36","x":190,"y":357,"width":250,"height":60,"type":"text","text":"halucinations solution "}
+		{"id":"6bdcb1736c9d20ea","x":-1620,"y":-840,"width":300,"height":80,"type":"text","text":"Problems faceing as per now for each phase "},
+		{"id":"092a1041e130c51b","x":-1600,"y":-627,"width":255,"height":127,"type":"text","text":"The email email can t be caught before hitting the inbox into the services like outlooks and Gmail "},
+		{"id":"d40430a41d8bc9d7","x":-185,"y":460,"width":250,"height":60,"type":"text","text":"fit AI somewhere to make things AI frendly "},
+		{"id":"72e3e50744c27d36","x":320,"y":370,"width":250,"height":60,"type":"text","text":"halucinations solution "},
+		{"id":"1dc4b421a55b6bc5","x":481,"y":728,"width":250,"height":60,"type":"text","text":"Lang chain"},
+		{"id":"64b3878dd417f6fd","x":840,"y":400,"width":250,"height":60,"type":"text","text":"context window and "},
+		{"id":"241933c8290d487c","x":-460,"y":940,"width":252,"height":104,"type":"text","text":"Create a report based of the alarm onto the perticular email which is flaged "},
+		{"id":"186fd839e866473a","x":-20,"y":760,"width":250,"height":112,"type":"text","text":"Make the dashboard or slack integration to alert the relevant position for the same "}
 	],
 	"edges":[
 		{"id":"026fd9e03d28b709","fromNode":"ce17e7f9c6497bc0","fromSide":"right","toNode":"aa34de0eee336831","toSide":"left"},
@@ -55,6 +57,9 @@
 		{"id":"a0204fdc1e3fe352","fromNode":"d40430a41d8bc9d7","fromSide":"bottom","toNode":"241933c8290d487c","toSide":"top"},
 		{"id":"86be7f95f1e94baf","fromNode":"d40430a41d8bc9d7","fromSide":"right","toNode":"72e3e50744c27d36","toSide":"left"},
 		{"id":"ca684010bcdd924d","fromNode":"72e3e50744c27d36","fromSide":"right","toNode":"64b3878dd417f6fd","toSide":"left"},
-		{"id":"2fc0951cff45ad47","fromNode":"72e3e50744c27d36","fromSide":"bottom","toNode":"1dc4b421a55b6bc5","toSide":"top"}
+		{"id":"2fc0951cff45ad47","fromNode":"72e3e50744c27d36","fromSide":"bottom","toNode":"1dc4b421a55b6bc5","toSide":"top"},
+		{"id":"599100560024a102","fromNode":"6bdcb1736c9d20ea","fromSide":"bottom","toNode":"092a1041e130c51b","toSide":"top"},
+		{"id":"2bbe9c65532ffa35","fromNode":"ce17e7f9c6497bc0","fromSide":"left","toNode":"092a1041e130c51b","toSide":"right"},
+		{"id":"fdd043c20337c361","fromNode":"64b3878dd417f6fd","fromSide":"bottom","toNode":"1dc4b421a55b6bc5","toSide":"top"}
 	]
 }

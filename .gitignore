@@ -26,9 +26,10 @@ frontend/test-results/
 *.tsbuildinfo
 
 # Backend Python environments, caches, and build output
-.venv/
-venv/
-env/
+.*.pyc
+*.pyo
+*.pyd
+*.pyd
 ENV/
 __pycache__/
 *.py[cod]
