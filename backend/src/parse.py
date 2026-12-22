@@ -45,7 +45,8 @@ def fetch_raw(msg_id):
 
 # fetching the Plain text and HTML 
 def fetch_email_content(msg_id):
-    email_message = BytesParser(policy=policy.default).parsebytes(fetch_raw(msg_id))
+    raw = fetch_raw(msg_id)
+    email_message = BytesParser(policy=policy.default).parsebytes(raw)
     body_parts = {"text": [], "html": []}
 
     def collect_body(part):
@@ -66,6 +67,7 @@ def fetch_email_content(msg_id):
 
     collect_body(email_message)
     return {
+        "raw": raw,
         "text": "\n".join(body_parts["text"]),
         "html": "\n".join(body_parts["html"]),
     }
