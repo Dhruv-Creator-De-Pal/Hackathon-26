@@ -15,8 +15,8 @@
 | **DKIM validation** | **Partial** | DKIM verification is enabled, but results are not translated into risk indicators or a fraud score. |
 | **DMARC validation** | **Partial** | DMARC verification is enabled, but alignment and enforcement results are not processed into actionable findings. |
 | **Header relay-path reconstruction** | **Missing** | Raw `Received` headers are stored, but no ordered relay chain or earliest reliable sending node is calculated. |
-| **Originating IP extraction** | **Missing** | No IP address extraction or validation from `Received` headers exists. |
-| **IP geolocation** | **Snippet only** | The original GeoLite City and ASN lines are restored at the bottom of [check_point.py](/home/dhariya/Projects/Hackathon%2026/backend/src/check_point.py), but they do not yet read an IP extracted from an email. |
+| **Originating IP extraction** | **Partial** | [check_point.py](/home/dhariya/Projects/Hackathon%2026/backend/src/check_point.py) now checks `Received` headers for a globally routable IP and adds it to each analysis result as `origin_ip`. Header-derived IPs are only candidate origins and may not be trustworthy. |
+| **IP geolocation** | **Partial** | The checker looks up that IP in GeoLite City and ASN databases and returns country, city, coordinates, and network organization. The MMDB files are not included, so results remain unavailable until they are added. |
 | **VPN/TOR/cloud/botnet reputation** | **Missing** | No IP reputation or hosting-infrastructure classification is implemented. |
 | **WHOIS and DNS/MX intelligence** | **Snippet only** | The original WHOIS lines are restored, including a lookup for `example.com`. They are not connected to the sender domain or email result. DNS/MX lookup is not implemented. |
 | **BEC/payment fraud detection** | **Missing** | Fixed keywords do not identify invoices, payment diversion, executive impersonation, or other BEC patterns. |
@@ -24,7 +24,7 @@
 | **Confidence/fraud score** | **Basic implementation** | [check_point.py](/home/dhariya/Projects/Hackathon%2026/backend/src/check_point.py) now creates findings and calls [scores.py](/home/dhariya/Projects/Hackathon%2026/backend/src/scores.py) to calculate a capped 0-100 score. It is rule-based, not a calibrated ML confidence score. |
 | **Identity/campaign correlation** | **Missing** | No threat intelligence, incident history, domain clustering, graph model, campaign grouping, or attribution assessment exists. |
 | **Privacy and retention controls** | **Missing** | No masking, configurable retention, consent control, evidence preservation, or chain-of-custody implementation exists. |
-| **Command-line entry point** | **Present, currently blocked** | [main.py](/home/dhariya/Projects/Hackathon%2026/backend/src/main.py) starts the email-check loop and prints results, but importing it currently fails because [check_point.py](/home/dhariya/Projects/Hackathon%2026/backend/src/check_point.py) opens missing GeoLite database files at module load. There is no API or dashboard. |
+| **Command-line entry point** | **Present** | [main.py](/home/dhariya/Projects/Hackathon%2026/backend/src/main.py) starts the email-check loop and prints analysis results, including the candidate IP and available location fields. There is no API or dashboard. |
 | **Alerts** | **Missing** | Emails are detected and yielded only as raw result dictionaries; no alert mechanism exists. |
 
 ## Overall Diagnosis
@@ -51,10 +51,12 @@
 | `BytesParser` and `policy` | Read the raw email and turn it into a Python email object. |
 | `parseaddr` | Separates a sender such as `"Security <security@example.com>"` into `"security@example.com"`. |
 | `tldextract` | Finds the registered domain, such as `example.com`, from a sender address. |
-| `difflib` and `ipaddress` | Imported for possible future use. They are not used by the current code. |
+| `ipaddress` and `re` | Find candidate IP addresses in `Received` headers and validate them. |
 | `BeautifulSoup` | Reads HTML and finds links, password fields, hidden elements, and visible text. |
-| `re` | Searches text using regular expressions. |
+| `geoip2.database` | Looks up city and ASN details in local MaxMind database files. |
+| `Path` and `logging` | Locate the optional database files and report when they are missing. |
 | `.scores.calculate_score` | Calculates the final score from the findings created for this email. |
+| `difflib` | Imported but currently unused. |
 
 ### `domain(addr)`
 
@@ -115,6 +117,9 @@ The returned dictionary contains:
 | `from` | Clean sender email address |
 | `domain` | Registered sender domain |
 | `received` | Mail-server `Received` headers |
+| `origin_ip` | First globally routable IP found while checking the `Received` headers from oldest to newest |
+| `geolocation` | Country, city, latitude, and longitude from the local GeoLite City database; `None` when unavailable |
+| `network_organization` | Network owner from the local GeoLite ASN database; `None` when unavailable |
 | `gmail_authentication_results` | Gmail authentication header values |
 | `authentication_result` | DKIM/DMARC verification result |
 | `links` | Link text and destination pairs |
@@ -137,15 +142,17 @@ This function repeatedly:
 
 It is a generator, so it can produce results continuously rather than returning a single list.
 
-### GeoLocation and WHOIS Status
+### IP and Location Helpers
 
-The original GeoLite and WHOIS lines have been restored exactly from the image:
+- `extract_origin_ip()` checks `Received` headers from the oldest to newest and returns the first globally routable IP it finds. It skips malformed, private, and loopback addresses. A header IP is only a candidate: mail headers can include untrusted or forged entries.
+- `lookup_geolocation()` looks up that candidate IP in `backend/data/GeoLite2-City.mmdb` and `backend/data/GeoLite2-ASN.mmdb`.
+- The location and network-owner values are returned by `check_email()` and printed by `main.py`.
+- If the database files are absent, it logs a warning and returns no location/ASN result; email checking can continue.
+- Location itself does not change the fraud score. The current score still uses the text and HTML findings.
 
-- GeoLite City and ASN readers use `data/GeoLite2-City.mmdb` and `data/GeoLite2-ASN.mmdb`.
-- City, country, coordinates, and ASN organization values are obtained from a variable named `ip`.
-- WHOIS bootstraps and looks up `example.com`.
-- Registration date, domain age, and registrar are calculated as local variables.
-- This code is not connected to `check_email()` or the returned result dictionary.
+### WHOIS Status
+
+The original WHOIS example remains separate: it looks up `example.com` only when `check_point.py` is run directly. It does not contribute to the email result or score.
 
 ## Test Results
 
@@ -153,18 +160,17 @@ The following checks were run against [check_point.py](/home/dhariya/Projects/Ha
 
 | Check | Result |
 |---|---|
-| Python 3.15 syntax compilation | **Passed** for `check_point.py` and `parse.py`. |
-| AST syntax parsing | **Passed** for `check_point.py` and `parse.py`. |
-| Dependency availability | `authheaders`, `tldextract`, and `BeautifulSoup` are installed. |
-| Python syntax compilation | **Passed** for `main.py`, `check_point.py`, `parse.py`, and `scores.py`. |
-| `main.py` import/startup | **Failed** with `FileNotFoundError: data/GeoLite2-City.mmdb`. The required MMDB files are not in the repository. |
+| Python 3.15 syntax compilation | **Passed** for `main.py`, `check_point.py`, `parse.py`, and `scores.py`. |
+| Entry-point import | **Passed**; importing `main.py` no longer opens GeoLite files or starts Gmail OAuth. |
 | MIME extraction | **Passed** using a synthetic multipart email; plain text and HTML were extracted and the attachment was excluded. |
-| Email analysis and score | **Passed in isolation** with a synthetic email after bypassing the module-level GeoLite snippet; four findings produced a score of 80. |
-| Main output formatting | **Passed with a mocked analysis stream**; the output is valid JSON and includes the expected result fields. |
+| Email analysis and score | **Passed** with a synthetic email; four findings produced a score of 80. |
+| IP extraction | **Passed** for a globally routable address in a synthetic `Received` header; private loopback addresses were ignored. |
+| GeoLite field mapping | **Passed with stubbed local databases**; country, city, coordinates, and ASN owner were added to the analysis result. |
+| Missing GeoLite files | **Handled**; location fields are `None` and a warning is logged. The actual database lookup cannot be validated until MMDB files are supplied. |
+| Main output formatting | **Passed with a mocked analysis stream**; JSON includes the candidate IP and location fields. |
 | Score calculation | **Passed** for empty findings, normal totals, score cap, and invalid point values. |
 | Live Gmail OAuth and polling | **Not run** to avoid connecting to a real mailbox. |
-| Synthetic received-IP extraction | **Not implemented**; the restored GeoLite snippet has no connection to `Received` headers. |
-| Synthetic geolocation lookup | **Not connected**; country, city, coordinates, and ASN are not attached to the email result. |
+| Real GeoLite lookup | **Not tested**; the actual MMDB databases are not present in the repository. |
 | Synthetic WHOIS lookup | **Not connected**; only `example.com` is queried and its values are not returned by `check_email`. |
 
 The synthetic email successfully produced:
@@ -200,8 +206,8 @@ Each finding contains:
 
 1. Build a real `email -> indicators -> score -> classification` pipeline.
 2. Enable SPF and reliably parse SPF/DKIM/DMARC outcomes.
-3. Extract and validate originating IPs from the `Received` chain and pass the IP to the restored GeoLite snippet.
-4. Add GeoLite2 City and ASN MMDB database files and place them at `backend/data/`.
+3. Validate candidate IP extraction against real-world `Received` header formats and trusted mail-provider boundaries.
+4. Add GeoLite2 City and ASN MMDB database files to `backend/data/` to enable real location lookups.
 5. Replace `example.com` with the actual sender domain and connect WHOIS values to the email result.
 6. Replace the regex-only engine with NLP/ML classification and BEC patterns.
 7. Create an API/service entry point and a dashboard; the current entry point is command-line only.
@@ -213,11 +219,10 @@ Each finding contains:
 
 - [requirements.txt](/home/dhariya/Projects/Hackathon%2026/backend/requirements.txt) now declares Beautiful Soup as `beautifulsoup4`.
 - [requirements.txt](/home/dhariya/Projects/Hackathon%2026/backend/requirements.txt) declares `geoip2` and `whoisit`.
-- GeoLite MMDB database files are not stored in the repository. The preserved lines execute during import, so the missing `data/GeoLite2-City.mmdb` currently prevents `main.py` from starting.
-- The GeoLite snippet passes the imported `whoisit.ip` function to `city_db.city()` and `asn_db.asn()` instead of an email's IP address; providing the database files alone will not make that lookup valid.
+- GeoLite MMDB database files are not stored in the repository. The application still starts, but city and ASN data are unavailable until the files are added to `backend/data/`.
 - `lazy import` and `lazy from` syntax may make the program incompatible with environments below the Python version that supports it.
 - OAuth credentials are loaded from a local file and the browser OAuth flow starts during import, making [parse.py](/home/dhariya/Projects/Hackathon%2026/backend/src/parse.py) unsuitable for headless deployment.
 - Database and credential paths are relative to the process working directory.
 - SPF is disabled explicitly.
 - `BeautifulSoup` elements stored in `hidden` may be inconvenient or unsafe to serialize.
-- Once the import-time GeoLite failure is resolved, live Gmail mode will still require `credentials.json` and interactive browser OAuth.
+- Live Gmail mode still requires `credentials.json` and interactive browser OAuth.

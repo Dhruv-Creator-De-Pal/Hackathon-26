@@ -5,12 +5,16 @@ lazy from email.parser import BytesParser
 lazy from email.utils import parseaddr
 lazy import tldextract,difflib,ipaddress
 lazy import re
+lazy import logging
 lazy from bs4 import BeautifulSoup
 lazy from .scores import calculate_score
 lazy import geoip2.database
-lazy from whoisit import ip
+lazy from geoip2.errors import AddressNotFoundError
 lazy import whoisit
 lazy from datetime import datetime, timezone
+lazy from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # To check if the sender domain is into the top domain list (of registered domain)
 def domain(addr):
@@ -32,6 +36,69 @@ FINDING_POINTS = {
     "hidden_content": 15,
 }
 
+def extract_origin_ip(received_headers):
+    """Return the first public IP found in the earliest Received header."""
+    for header in reversed(received_headers):
+        header_text = str(header)
+        candidates = re.findall(r"\[([^\]]+)\]", header_text)
+        candidates.extend(
+            re.findall(
+                r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])",
+                header_text,
+            )
+        )
+
+        for candidate in candidates:
+            candidate = candidate.removeprefix("IPv6:")
+            try:
+                address = ipaddress.ip_address(candidate)
+            except ValueError:
+                continue
+            if address.is_global:
+                return str(address)
+    return None
+
+
+def lookup_geolocation(address):
+    """Look up country, city, coordinates, and network using GeoLite databases."""
+    if not address:
+        return None, None
+
+    data_dir = Path(__file__).resolve().parent.parent / "data"
+    city_path = data_dir / "GeoLite2-City.mmdb"
+    asn_path = data_dir / "GeoLite2-ASN.mmdb"
+    location = None
+    network_organization = None
+
+    if city_path.is_file():
+        with geoip2.database.Reader(str(city_path)) as city_db:
+            try:
+                city = city_db.city(address)
+            except AddressNotFoundError:
+                city = None
+            if city:
+                location = {
+                    "country": city.country.name,
+                    "city": city.city.name,
+                    "latitude": city.location.latitude,
+                    "longitude": city.location.longitude,
+                }
+    else:
+        logger.warning("GeoLite City database not found: %s", city_path)
+
+    if asn_path.is_file():
+        with geoip2.database.Reader(str(asn_path)) as asn_db:
+            try:
+                network = asn_db.asn(address)
+            except AddressNotFoundError:
+                network = None
+            if network:
+                network_organization = network.autonomous_system_organization
+    else:
+        logger.warning("GeoLite ASN database not found: %s", asn_path)
+
+    return location, network_organization
+
 
 def check_email(email_data):
     """Check one email and return its details and any warning signs."""
@@ -42,6 +109,8 @@ def check_email(email_data):
 
     msg = BytesParser(policy=policy.default).parsebytes(raw)
     received = msg.get_all("Received", [])
+    origin_ip = extract_origin_ip(received)
+    geolocation, network_organization = lookup_geolocation(origin_ip)
     addr = parseaddr(msg.get("From", ""))[1]
     sender_domain = domain(addr)
     gmail_authentication_results = msg.get_all("Authentication-Results", [])
@@ -96,6 +165,9 @@ def check_email(email_data):
         "from": addr,
         "domain": sender_domain,
         "received": received,
+        "origin_ip": origin_ip,
+        "geolocation": geolocation,
+        "network_organization": network_organization,
         "gmail_authentication_results": gmail_authentication_results,
         "authentication_result": result,
         "links": links,
@@ -115,17 +187,10 @@ def run_checks():
         yield check_email(email_data)
 
 
-city_db = geoip2.database.Reader("data/GeoLite2-City.mmdb")
-asn_db = geoip2.database.Reader("data/GeoLite2-ASN.mmdb")
+if __name__ == "__main__":
+    whoisit.bootstrap(overrides=True)
+    d = whoisit.domain("example.com")
 
-c = city_db.city(ip)
-c.country.name, c.city.name
-c.location.latitude, c.location.longitude
-asn_db.asn(ip).autonomous_system_organization
-
-whoisit.bootstrap(overrides=True)
-d = whoisit.domain("example.com")
-
-created = d["registration_date"]
-age_days = (datetime.now(timezone.utc) - created).days if created else None
-registrar = d["entities"].get("registrar", [{}])[0].get("name")
+    created = d["registration_date"]
+    age_days = (datetime.now(timezone.utc) - created).days if created else None
+    registrar = d["entities"].get("registrar", [{}])[0].get("name")
