@@ -1,0 +1,1852 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>MailForensics — Email Threat Intelligence</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: #e6edfa;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  background:
+    radial-gradient(circle at 85% 0, #152655, transparent 45%),
+    radial-gradient(circle at 0 100%, #22234a, transparent 40%),
+    #0b1220;
+}
+
+/* Background particle canvas */
+#bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Snow canvas */
+#snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  pointer-events: none;
+}
+
+main {
+  position: relative;
+  z-index: 1;
+  width: min(1315px, 90%);
+  margin: auto;
+  padding: 28px 0;
+}
+
+/* Header */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  color: #22d3ee;
+  font-size: 1.45rem;
+  font-weight: 750;
+  letter-spacing: -.6px;
+}
+
+.brand span {
+  color: #e6edfa;
+}
+
+.nav-label {
+  color: #8292aa;
+  font-size: .85rem;
+}
+
+/* Hero */
+.hero {
+  text-align: center;
+  padding: 105px 0 105px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px;
+  border: 1px solid #263e63;
+  background: #12213b99;
+  border-radius: 30px;
+  color: #9cb8df;
+  font-size: .83rem;
+  margin-bottom: 27px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 12px #22d3ee;
+}
+
+h1 {
+  font-size: clamp(3rem, 8.5vw, 7.5rem);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  font-weight: 750;
+  cursor: default;
+}
+
+.word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.ch {
+  display: inline-block;
+  background: linear-gradient(180deg, #fff 25%, #7ea6ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition:
+    transform .22s ease,
+    color .22s ease,
+    text-shadow .22s ease;
+}
+
+.word.hot .ch {
+  background: linear-gradient(180deg, #ffb4b4, #ef5350);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ch:hover,
+.ch.pop {
+  transform: translateY(-.12em) scale(1.12) rotate(-4deg);
+  background: none;
+  color: #22d3ee;
+  text-shadow: 0 0 30px #22d3eeaa;
+}
+
+.intro {
+  color: #94a3b8;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  max-width: 650px;
+  margin: 27px auto 35px;
+  line-height: 1.8;
+}
+
+/* Actions */
+.actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 15px 25px;
+  border-radius: 9px;
+  border: 1px solid #263650;
+  background: #172238;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  transition:
+    transform .25s,
+    border-color .25s,
+    background .25s;
+}
+
+.btn:hover {
+  transform: translateY(-3px);
+  border-color: #5273a5;
+}
+
+.btn.primary {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  border-color: transparent;
+  box-shadow: 0 8px 35px #2563eb44;
+  font-size: 1.1rem;
+  padding: 17px 38px;
+}
+
+.btn.primary:hover {
+  box-shadow: 0 10px 45px #2563eb77;
+}
+
+/* Snow-covered button */
+#snowButton {
+  isolation: isolate;
+  overflow: visible;
+  position: relative;
+}
+
+#snowButton::before {
+  content: "";
+  position: absolute;
+  inset: -5px -4px auto;
+  height: 8px;
+  border-radius: 100%;
+  background: #f4f7ff;
+  opacity: .92;
+  z-index: 1;
+  pointer-events: none;
+}
+
+#snowButton:focus-visible {
+  outline: 3px solid #22d3ee;
+  outline-offset: 5px;
+}
+
+/* Feature cards */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-bottom: 35px;
+}
+
+.panel {
+  background: #111b2eee;
+  border: 1px solid #26344d;
+  border-radius: 14px;
+  padding: 25px;
+  transition:
+    transform .25s,
+    border-color .25s,
+    background .25s;
+}
+
+.panel:hover {
+  transform: translateY(-5px);
+  border-color: #365b8c;
+  background: #15223a;
+}
+
+.card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #1d3152;
+  color: #22d3ee;
+  font-size: 20px;
+  margin-bottom: 18px;
+}
+
+.cards h3 {
+  margin-bottom: 10px;
+  font-size: 1.15rem;
+}
+
+.muted {
+  color: #94a3b8;
+}
+
+.cards p {
+  font-size: .93rem;
+  line-height: 1.7;
+}
+
+/* Bottom section */
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #26344d;
+  padding: 24px 0;
+  gap: 15px;
+  flex-wrap: wrap;
+  font-size: .85rem;
+  color: #71829b;
+}
+
+.bottom strong {
+  color: #22d3ee;
+  font-weight: 600;
+}
+
+/* Responsive */
+@media(max-width: 850px) {
+  .hero {
+    padding: 85px 0 80px;
+  }
+
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media(max-width: 500px) {
+  main {
+    width: 91%;
+  }
+
+  .hero {
+    padding: 75px 0 70px;
+  }
+
+  h1 {
+    font-size: clamp(2.8rem, 13vw, 4.5rem);
+  }
+
+  .intro {
+    font-size: 1rem;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+
+  .btn {
+    width: 100%;
+  }
+
+  .bottom {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media(prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+
+  .ch:hover,
+  .ch.pop {
+    transform: none;
+  }
+}
+
+
+/* ================= LANDING PAGE REDESIGN ================= */
+body { background:
+  radial-gradient(ellipse at 78% 12%, #152655 0, transparent 38%),
+  radial-gradient(ellipse at 8% 68%, #182747 0, transparent 35%),
+  #0b1220; }
+body > main.landing {
+  width:min(1320px, 92%);
+  padding:0 0 0;
+  margin:0 auto;
+}
+.landing-header {
+  position:sticky; top:0; z-index:8;
+  display:flex; align-items:center; justify-content:space-between; gap:24px;
+  min-height:78px; padding:0 clamp(18px,4vw,48px);
+  margin:0 calc((min(1320px, 92vw) - 100vw)/2);
+  width:100vw;
+  border-bottom:1px solid #26344d;
+  background:rgba(11,18,32,.88);
+  backdrop-filter:blur(18px);
+}
+.landing-header .brand { font-size:1.32rem; white-space:nowrap; }
+.landing-nav { display:flex; align-items:center; gap:clamp(18px,3vw,42px); }
+.landing-nav a { color:#aab8cd; text-decoration:none; font-size:.9rem; transition:color .2s; }
+.landing-nav a:hover { color:#22d3ee; }
+.landing-actions { display:flex; align-items:center; gap:12px; }
+.landing-login { color:#c4d0e1; text-decoration:none; font-size:.9rem; }
+.landing-header .header-cta { padding:10px 16px; border-radius:8px; font-size:.88rem; }
+.hero {
+  text-align:left; padding:105px 0 86px;
+  display:grid; grid-template-columns:minmax(0,1.05fr) minmax(360px,.95fr);
+  align-items:center; gap:clamp(35px,6vw,90px);
+}
+.hero-copy { max-width:660px; }
+.hero .eyebrow { margin-bottom:25px; }
+.hero h1 { font-size:clamp(3.2rem,6vw,5.9rem); line-height:1.04; max-width:760px; }
+.hero .intro { margin:24px 0 30px; max-width:590px; font-size:1.08rem; }
+.hero .actions { justify-content:flex-start; }
+.hero-note { margin-top:17px; color:#71829b; font-size:.8rem; }
+.hero-visual {
+  position:relative; padding:22px; border-radius:20px;
+  border:1px solid #304665; background:linear-gradient(145deg,#14233cdd,#0e1829ee);
+  box-shadow:0 30px 90px #02081788, inset 0 1px #ffffff12;
+  overflow:hidden;
+}
+.hero-visual:before {
+  content:""; position:absolute; width:240px; height:240px; right:-100px; top:-130px;
+  background:#2563eb33; filter:blur(30px); border-radius:50%;
+}
+.visual-top { display:flex; justify-content:space-between; align-items:center; gap:12px; position:relative; }
+.visual-brand { color:#dce8fa; font-weight:700; font-size:.9rem; }
+.visual-live { color:#67e8b0; font-size:.72rem; display:flex; gap:7px; align-items:center; }
+.visual-live i { width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 12px #22c55e; }
+.visual-email { margin-top:22px; padding:16px; background:#0b1424; border:1px solid #293d59; border-radius:12px; position:relative; }
+.visual-email small { color:#7187a6; display:block; font-size:.72rem; margin-bottom:6px; }
+.visual-email strong { color:#e6edfa; font-size:.9rem; overflow-wrap:anywhere; }
+.visual-line { height:1px; background:#26344d; margin:14px 0; }
+.visual-meta { display:flex; justify-content:space-between; gap:12px; color:#8fa2bd; font-size:.75rem; }
+.visual-score-row { display:flex; align-items:center; justify-content:space-between; gap:15px; margin-top:18px; }
+.visual-score { font-size:2.65rem; font-weight:800; line-height:1; color:#fb7185; letter-spacing:-.06em; }
+.visual-risk { color:#fda4af; background:#7f1d2b33; border:1px solid #9f354c88; padding:6px 10px; border-radius:30px; font-size:.72rem; }
+.visual-bars { display:grid; gap:10px; margin-top:19px; }
+.visual-bar { display:grid; grid-template-columns:105px 1fr 28px; align-items:center; gap:10px; color:#93a6c0; font-size:.72rem; }
+.visual-bar b { height:6px; border-radius:20px; background:#23344e; overflow:hidden; }
+.visual-bar b i { display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#3b82f6,#22d3ee); }
+.visual-foot { margin-top:18px; display:flex; align-items:center; gap:8px; color:#7f93b0; font-size:.72rem; }
+.visual-foot span { color:#22d3ee; }
+.section { padding:46px 0 58px; }
+.section-head { display:flex; align-items:end; justify-content:space-between; gap:20px; margin-bottom:24px; }
+.section-kicker { color:#22d3ee; text-transform:uppercase; letter-spacing:.14em; font-size:.72rem; font-weight:700; margin-bottom:9px; }
+.section-head h2 { color:#edf4ff; font-size:clamp(1.7rem,3vw,2.45rem); letter-spacing:-.04em; line-height:1.15; }
+.section-head p { max-width:430px; color:#8fa1bb; font-size:.9rem; line-height:1.7; }
+.cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:0; }
+.panel { min-height:220px; padding:25px; border-radius:14px; background:linear-gradient(150deg,#14233aee,#101a2bee); border:1px solid #293c59; }
+.panel:hover { border-color:#3b6798; background:#15243d; }
+.card-icon { width:44px;height:44px; border-radius:12px; background:#1d3152; color:#22d3ee; display:grid;place-items:center;font-size:1.25rem;margin-bottom:22px; }
+.panel h3 { color:#e6edfa; margin-bottom:9px; font-size:1.08rem; }
+.panel p { color:#91a3bc; font-size:.88rem; line-height:1.7; }
+.workflow {
+ display:grid; grid-template-columns:.85fr 1.15fr; gap:28px; align-items:center;
+ padding:30px; border:1px solid #293c59; border-radius:17px;
+ background:linear-gradient(120deg,#14233a,#101a2b);
+}
+.workflow-copy h2 { font-size:clamp(1.65rem,3vw,2.3rem); line-height:1.18; letter-spacing:-.04em; margin-bottom:13px; }
+.workflow-copy p { color:#91a3bc; line-height:1.75; font-size:.9rem; }
+.workflow-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.workflow-step { display:flex; gap:12px; padding:15px; border:1px solid #2a3e5d; border-radius:11px; background:#0c1728aa; }
+.workflow-step b { color:#22d3ee; font-size:.8rem; }
+.workflow-step strong { display:block; color:#e5edf8; font-size:.86rem; margin-bottom:4px; }
+.workflow-step span { color:#879ab5; font-size:.76rem; line-height:1.5; }
+.cta-band {
+ margin:45px 0 55px; padding:34px clamp(22px,4vw,45px);
+ border-radius:16px; border:1px solid #31527a;
+ background:linear-gradient(105deg,#142c4b,#13213a 65%,#18294b);
+ display:flex; align-items:center; justify-content:space-between; gap:25px;
+}
+.cta-band h2 { color:#f1f6ff; font-size:clamp(1.45rem,2.6vw,2rem); letter-spacing:-.03em; margin-bottom:7px; }
+.cta-band p { color:#9aacc5; font-size:.88rem; }
+.cta-band .btn { white-space:nowrap; }
+.landing-footer {
+ width:100vw; margin-left:calc((min(1320px, 92vw) - 100vw)/2);
+ background:#0a1423; border-top:1px solid #26344d;
+ padding:42px max(4vw,calc((100vw - 1320px)/2)) 24px;
+}
+.footer-grid { display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:35px; max-width:1320px; margin:auto; }
+.footer-brand p { color:#8497b2; max-width:330px; margin-top:13px; font-size:.86rem; line-height:1.7; }
+.footer-col h3 { color:#dfe9f8; font-size:.88rem; margin-bottom:14px; }
+.footer-col a,.footer-col span { display:block; color:#8799b2; text-decoration:none; font-size:.83rem; margin:9px 0; }
+.footer-col a:hover { color:#22d3ee; }
+.team-names { display:flex; flex-wrap:wrap; gap:8px; }
+.team-names span { display:inline-flex; margin:0; padding:7px 11px; border:1px solid #2b405d; border-radius:30px; color:#c6d5e9; background:#111e31; }
+.footer-bottom { max-width:1320px; margin:30px auto 0; padding-top:18px; border-top:1px solid #22334b; display:flex; justify-content:space-between; gap:12px; color:#6f829d; font-size:.76rem; }
+.reveal { opacity:0; transform:translateY(18px); transition:opacity .65s ease,transform .65s ease; }
+.reveal.visible { opacity:1; transform:none; }
+@media(max-width:900px) {
+ .landing-nav { gap:17px; }
+ .hero { grid-template-columns:1fr; padding:75px 0 55px; }
+ .hero-copy { max-width:760px; }
+ .hero-visual { max-width:650px; width:100%; margin:0 auto; }
+ .workflow { grid-template-columns:1fr; }
+ .footer-grid { grid-template-columns:1fr 1fr; }
+}
+@media(max-width:650px) {
+ .landing-header { min-height:68px; }
+ .landing-nav { display:none; }
+ .landing-actions .landing-login { display:none; }
+ .hero { padding:65px 0 45px; }
+ .hero h1 { font-size:clamp(2.8rem,13vw,4.4rem); }
+ .hero .intro { margin:20px 0 25px; }
+ .hero .actions { flex-direction:row; }
+ .hero .btn { width:auto; }
+ .hero-visual { padding:16px; }
+ .section { padding:34px 0 40px; }
+ .section-head { display:block; }
+ .section-head p { margin-top:12px; }
+ .cards { grid-template-columns:1fr; }
+ .panel { min-height:0; }
+ .workflow { padding:20px; }
+ .workflow-list { grid-template-columns:1fr; }
+ .cta-band { display:block; margin:30px 0 38px; }
+ .cta-band .btn { margin-top:18px; }
+ .footer-grid { grid-template-columns:1fr; gap:24px; }
+ .footer-bottom { flex-direction:column; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .reveal { opacity:1; transform:none; transition:none; }
+}
+
+/* ================= MAILFORENSICS APPLICATION ================= */
+#app { display:none; position:relative; z-index:2; min-height:100vh; color:var(--t); }
+#app.active { display:block; animation:appEnter .42s ease both; }
+@keyframes appEnter { from {opacity:0; transform:translateY(10px)} to {opacity:1; transform:none} }
+:root {
+ --bg:#0B1220; --card:#111C2E; --card2:#17243A; --border:#26364D;
+ --blue:#3B82F6; --cyan:#22D3EE; --t:#E5EDF8; --muted:#94A3B8;
+ --high:#F05252; --warn:#F59E0B; --low:#22C55E; --ai:#A78BFA;
+}
+#app[data-theme="light"] {
+ --bg:#f4f7fb; --card:#fff; --card2:#edf2f8; --border:#d8e1ec;
+ --t:#152238; --muted:#617189; --blue:#2563eb; --cyan:#0891b2;
+ --high:#dc3636; --warn:#b77908; --low:#159447; --ai:#7c3aed;
+}
+#app[data-theme="neon"] {
+ --bg:#080b18; --card:#101329; --card2:#171b36; --border:#38336a;
+ --t:#f0f2ff; --muted:#a5a8c8; --blue:#8b5cf6; --cyan:#22f0ff;
+ --high:#ff4d9d; --warn:#ffc857; --low:#5cffaa; --ai:#c084fc;
+}
+#app .app-shell { min-height:100vh; display:grid; grid-template-columns:248px minmax(0,1fr); background:var(--bg); }
+#app .sidebar { padding:24px 16px; border-right:1px solid var(--border); background:var(--card); display:flex; flex-direction:column; gap:24px; }
+#app .app-brand { font-size:1.25rem; font-weight:800; color:var(--cyan); padding:0 10px; letter-spacing:-.04em; }
+#app .app-brand span {color:var(--t)}
+#app .side-label { color:var(--muted); font-size:.7rem; letter-spacing:.12em; padding:0 12px; text-transform:uppercase; }
+#app .side-nav { display:grid; gap:6px; }
+#app button, #app input, #app select { font:inherit; }
+#app .nav-btn { width:100%; display:flex; align-items:center; gap:12px; border:1px solid transparent; background:transparent; color:var(--muted); padding:12px; border-radius:9px; text-align:left; cursor:pointer; transition:.2s ease; }
+#app .nav-btn:hover { color:var(--t); background:var(--card2); transform:translateX(2px); }
+#app .nav-btn.active { color:var(--t); background:color-mix(in srgb,var(--blue) 16%,var(--card)); border-color:color-mix(in srgb,var(--blue) 42%,var(--border)); box-shadow:inset 3px 0 var(--blue); }
+#app .side-bottom { margin-top:auto; color:var(--muted); font-size:.78rem; padding:10px; }
+#app .main-area { min-width:0; }
+#app .topbar { height:72px; display:flex; align-items:center; justify-content:space-between; gap:15px; padding:0 30px; border-bottom:1px solid var(--border); background:var(--card); position:sticky; top:0; z-index:5; }
+#app .topbar-title { font-weight:700; font-size:1rem; }
+#app .top-actions { display:flex; gap:9px; align-items:center; }
+#app .app-btn { border:1px solid var(--border); background:var(--card2); color:var(--t); padding:9px 13px; border-radius:8px; cursor:pointer; transition:transform .2s,box-shadow .2s,border-color .2s; }
+#app .app-btn:hover { transform:translateY(-2px); border-color:var(--cyan); box-shadow:0 5px 22px color-mix(in srgb,var(--cyan) 20%,transparent); }
+#app .app-btn.primary { background:var(--blue); color:white; border-color:transparent; }
+#app .app-btn:active { transform:scale(.97); }
+#app .page { padding:28px 30px 50px; max-width:1500px; margin:auto; }
+#app .page-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:23px; }
+#app h1 { font-size:1.75rem; letter-spacing:-.04em; margin:0 0 5px; }
+#app h2 { font-size:1.08rem; margin:0 0 16px; }
+#app h3 { font-size:.98rem; margin-bottom:7px; }
+#app .sub { color:var(--muted); font-size:.88rem; }
+#app .grid { display:grid; gap:16px; }
+#app .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:20px; }
+#app .metric, #app .surface { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:19px; min-width:0; }
+#app .metric { transition:.22s ease; }
+#app .metric:hover { transform:translateY(-3px); border-color:var(--blue); }
+#app .metric-num { font-size:2rem; font-weight:800; letter-spacing:-.05em; margin:7px 0 2px; }
+#app .metric-label { color:var(--muted); font-size:.83rem; }
+#app .two-col { grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr); margin-bottom:18px; }
+#app .risk-bars { display:grid; gap:15px; }
+#app .bar-line { display:grid; grid-template-columns:100px 1fr 30px; gap:10px; align-items:center; font-size:.82rem; }
+#app .bar-track { height:9px; background:var(--card2); border-radius:30px; overflow:hidden; }
+#app .bar-fill { height:100%; border-radius:30px; transform-origin:left; animation:barGrow .7s ease both; }
+@keyframes barGrow {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#app .status-list { display:grid; gap:13px; }
+#app .status-row { display:flex; justify-content:space-between; gap:12px; font-size:.86rem; padding-bottom:10px; border-bottom:1px solid var(--border); }
+#app .status-row:last-child {border:0}
+#app .pill { display:inline-flex; align-items:center; gap:6px; border-radius:30px; padding:4px 9px; font-size:.72rem; font-weight:700; white-space:nowrap; background:var(--card2); color:var(--muted); }
+#app .pill.high { color:var(--high); background:color-mix(in srgb,var(--high) 13%,var(--card)); }
+#app .pill.review { color:var(--warn); background:color-mix(in srgb,var(--warn) 13%,var(--card)); }
+#app .pill.low { color:var(--low); background:color-mix(in srgb,var(--low) 13%,var(--card)); }
+#app .table-wrap { overflow:auto; }
+#app table { width:100%; border-collapse:collapse; font-size:.84rem; min-width:690px; }
+#app th { color:var(--muted); font-weight:600; text-align:left; font-size:.75rem; }
+#app th,#app td { padding:13px 11px; border-bottom:1px solid var(--border); }
+#app tbody tr { cursor:pointer; transition:background .16s; }
+#app tbody tr:hover { background:var(--card2); }
+#app .toolbar { display:flex; flex-wrap:wrap; gap:9px; margin-bottom:15px; }
+#app .field { min-height:39px; border:1px solid var(--border); border-radius:8px; padding:8px 11px; background:var(--card2); color:var(--t); min-width:130px; }
+#app .field.search { flex:1 1 240px; }
+#app .empty { text-align:center; color:var(--muted); padding:38px 15px; }
+#app .detail-grid { grid-template-columns:minmax(0,1.4fr) minmax(260px,.6fr); align-items:start; }
+#app .finding { border:1px solid var(--border); background:var(--card2); padding:15px; border-radius:9px; margin-top:10px; }
+#app .finding-top { display:flex; justify-content:space-between; gap:12px; }
+#app .finding p { color:var(--muted); font-size:.84rem; margin-top:5px; }
+#app .score-ring { font-size:3.5rem; font-weight:850; line-height:1; color:var(--high); }
+#app .kv { display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:.84rem; }
+#app .kv span:first-child {color:var(--muted)}
+#app details { border-bottom:1px solid var(--border); padding:12px 0; }
+#app summary { cursor:pointer; font-weight:650; }
+#app pre { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--muted); font: .8rem/1.7 ui-monospace,monospace; }
+#app .notice { border:1px solid color-mix(in srgb,var(--warn) 40%,var(--border)); background:color-mix(in srgb,var(--warn) 8%,var(--card)); color:var(--muted); border-radius:9px; padding:12px 14px; font-size:.82rem; margin-bottom:16px; }
+#app .setting-row { display:grid; grid-template-columns:minmax(160px,.7fr) minmax(240px,1.3fr); gap:15px; align-items:center; padding:15px 0; border-bottom:1px solid var(--border); }
+#app .setting-row label {font-weight:650;font-size:.88rem}
+#app .mobile-menu {display:none}
+#app .toast {position:fixed;right:22px;bottom:22px;z-index:20;background:var(--card2);border:1px solid var(--cyan);color:var(--t);padding:12px 16px;border-radius:10px;box-shadow:0 8px 35px #0005;animation:appEnter .2s ease}
+#app .hidden {display:none!important}
+@media(max-width:950px) {
+ #app .app-shell {grid-template-columns:205px minmax(0,1fr)}
+ #app .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .two-col,#app .detail-grid {grid-template-columns:1fr}
+}
+@media(max-width:680px) {
+ #app .app-shell {display:block}
+ #app .sidebar {display:none;position:fixed;z-index:12;inset:0 auto 0 0;width:270px;box-shadow:10px 0 40px #0008}
+ #app .sidebar.open {display:flex}
+ #app .mobile-menu {display:inline-flex}
+ #app .topbar {padding:0 14px;height:62px}
+ #app .page {padding:22px 14px 40px}
+ #app .metrics {gap:10px}
+ #app .metric {padding:14px}
+ #app .metric-num {font-size:1.6rem}
+ #app .page-head {flex-direction:column}
+ #app .setting-row {grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce) {
+ #app *,#app *::before,#app *::after {animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+
+/* ================= CENTERED FULL-WIDTH HERO ================= */
+body > main.landing { width:min(1500px, 94%); }
+.hero.hero-centered {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:calc(100svh - 78px);
+  padding:65px 0 90px;
+  text-align:center;
+}
+.hero-centered .hero-copy {
+  width:100%;
+  max-width:1500px;
+  margin:0 auto;
+}
+.hero-centered .eyebrow { margin-bottom:34px; }
+.hero-centered h1 {
+  width:100%;
+  max-width:1450px;
+  margin:0 auto;
+  font-size:clamp(3.2rem, 7vw, 7rem);
+  line-height:1.02;
+  letter-spacing:-.065em;
+  text-align:center;
+}
+.hero-centered h1 .word { white-space:nowrap; }
+.hero-centered h1 .word.hot { display:block; margin-top:.02em; }
+.hero-centered .intro {
+  max-width:850px;
+  margin:34px auto 34px;
+  text-align:center;
+  font-size:clamp(1rem, 1.45vw, 1.2rem);
+  line-height:1.8;
+}
+.hero-centered .actions { justify-content:center; }
+.hero-centered #snowButton {
+  min-width:290px;
+  padding:19px 44px;
+  font-size:1.12rem;
+}
+@media(max-width:700px) {
+  .hero.hero-centered { min-height:calc(100svh - 68px); padding:55px 0 70px; }
+  .hero-centered h1 { font-size:clamp(2.5rem, 10vw, 4.5rem); }
+  .hero-centered .intro { margin:25px auto 28px; }
+  .hero-centered #snowButton { width:auto; min-width:250px; }
+}
+
+.manual-email {
+  width:100%;
+  min-height:260px;
+  resize:vertical;
+  font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.map-shell {
+  width:100%;
+  height:320px;
+  border:1px solid #263650;
+  border-radius:10px;
+  overflow:hidden;
+  background:#0b1424;
+}
+.map-shell .leaflet-tile-pane {
+  filter:grayscale(.25) brightness(.8) contrast(1.1);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background:#172238;
+  color:#e6edfa;
+}
+.leaflet-popup-content-wrapper {
+  border:1px solid #263650;
+  box-shadow:0 8px 28px rgba(0,0,0,.35);
+}
+
+</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  window.MAILFORENSICS_CONFIG = window.MAILFORENSICS_CONFIG || {
+    apiBaseUrl: "http://127.0.0.1:8000/api"
+  };
+</script>
+</head>
+
+<body>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+
+<main class="landing">
+  <header class="landing-header">
+    <a class="brand" href="#" aria-label="MailForensics home">Mail<span>Forensics</span></a>
+    <nav class="landing-nav" aria-label="Main navigation">
+      <a href="#capabilities">Capabilities</a>
+      <a href="#workflow">How it works</a>
+      <a href="#team">Team</a>
+    </nav>
+    <div class="landing-actions">
+      <a class="landing-login" href="#capabilities">Explore platform</a>
+      <a class="btn primary header-cta" href="#app" data-open-dashboard>Open dashboard ↗</a>
+    </div>
+  </header>
+
+  <section class="hero hero-centered">
+    <div class="hero-copy reveal">
+      <div class="eyebrow"><span class="status-dot"></span> EMAIL THREAT INTELLIGENCE</div>
+      <h1 id="title">See why an email looks dangerous</h1>
+      <p class="intro">Check the risk score, read the evidence behind each finding and trace the technical details, all in one place.</p>
+      <div class="actions">
+        <a class="btn primary" id="snowButton" data-snow href="#app">Open dashboard <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section reveal" id="capabilities">
+    <div class="section-head">
+      <div><div class="section-kicker">Platform capabilities</div><h2>From suspicious email to<br>clear investigation.</h2></div>
+      <p>Bring the signals together in one place. Explore each finding, understand why it matters and keep the evidence close to the decision.</p>
+    </div>
+    <div class="cards">
+      <article class="panel"><div class="card-icon">⌕</div><h3>Investigations</h3><p>Search, filter and sort analysed email records. Prioritise suspicious messages and open each investigation for a closer review.</p></article>
+      <article class="panel"><div class="card-icon">⌘</div><h3>Email forensics</h3><p>Inspect message headers, authentication results, relay paths, IP addresses and URLs to understand the technical context.</p></article>
+      <article class="panel"><div class="card-icon">▤</div><h3>Reports & evidence</h3><p>Review risk indicators, supporting evidence, recommendations and analysis limitations. Export investigation data when needed.</p></article>
+    </div>
+  </section>
+
+  <section class="section reveal" id="workflow">
+    <div class="workflow">
+      <div class="workflow-copy"><div class="section-kicker">Investigation workflow</div><h2>A structured view of every email signal.</h2><p>MailForensics organises the analysis into practical steps, so reviewers can move from an alert to its underlying evidence without losing context.</p></div>
+      <div class="workflow-list">
+        <div class="workflow-step"><b>01</b><div><strong>Collect message data</strong><span>Review sender details, message headers and available content.</span></div></div>
+        <div class="workflow-step"><b>02</b><div><strong>Check authentication</strong><span>Inspect SPF, DKIM and DMARC results when provided.</span></div></div>
+        <div class="workflow-step"><b>03</b><div><strong>Assess risk signals</strong><span>Review configured indicators and the evidence behind them.</span></div></div>
+        <div class="workflow-step"><b>04</b><div><strong>Prepare findings</strong><span>Read recommendations, limitations and exportable reports.</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band reveal">
+    <div><h2>Ready to investigate an email?</h2><p>Open your workspace to review investigations and forensic evidence.</p></div>
+    <a class="btn primary" href="#app" data-open-dashboard>Open dashboard ↗</a>
+  </section>
+
+  <footer class="landing-footer" id="team">
+    <div class="footer-grid">
+      <div class="footer-brand"><div class="brand">Mail<span>Forensics</span></div><p>Email threat analysis and forensic intelligence in a single, evidence-focused workspace.</p></div>
+      <div class="footer-col"><h3>Explore</h3><a href="#capabilities">Platform capabilities</a><a href="#workflow">Investigation workflow</a><a href="#app" data-open-dashboard>Open dashboard</a></div>
+      <div class="footer-col"><h3>Made by</h3><div class="team-names"><span>Arya</span><span>Anugraha</span><span>Shivani</span><span>Dhruv</span><span>Harsh</span></div></div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 MailForensics · Email Threat Intelligence</span><span>Built for clearer, evidence-led investigations.</span></div>
+  </footer>
+</main>
+
+
+
+<div id="app" data-theme="dark" aria-label="MailForensics application">
+ <div class="app-shell">
+  <aside class="sidebar" id="appSidebar">
+   <div class="app-brand">Mail<span>Forensics</span></div>
+   <div class="side-label">Workspace</div>
+   <nav class="side-nav" aria-label="Main navigation">
+    <button class="nav-btn active" data-page="dashboard">▦ <span>Dashboard</span></button>
+    <button class="nav-btn" data-page="investigations">⌕ <span>Investigations</span></button>
+    <button class="nav-btn" data-page="manual">✉ <span>Analyze an Email</span></button>
+    <button class="nav-btn" data-page="forensics">⌘ <span>Forensics</span></button>
+    <button class="nav-btn" data-page="reports">▤ <span>Reports</span></button>
+    <button class="nav-btn" data-page="settings">⚙ <span>Settings</span></button>
+   </nav>
+   <div class="side-bottom">MailForensics<br><span id="sidebarConnection">API connection not configured</span></div>
+  </aside>
+  <section class="main-area">
+   <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px">
+     <button class="app-btn mobile-menu" id="menuToggle" aria-label="Open navigation">☰</button>
+     <div class="topbar-title" id="topTitle">Dashboard</div>
+    </div>
+    <div class="top-actions">
+     <button class="app-btn" id="themeToggle" title="Switch theme">◐ Theme</button>
+     <button class="app-btn" id="refreshBtn">↻ Refresh</button>
+     <button class="app-btn" id="exitApp">← Website</button>
+    </div>
+   </header>
+   <main class="page" id="pageContent" tabindex="-1"></main>
+  </section>
+ </div>
+</div>
+
+<script>
+/* =========================================
+   1. BACKGROUND INTERACTIVE PARTICLES
+========================================= */
+
+const bg = document.getElementById("bg");
+const bgCtx = bg.getContext("2d");
+
+const calm = matchMedia(
+  "(prefers-reduced-motion: reduce)"
+).matches;
+
+const mouse = { x: -999, y: -999 };
+const RADIUS = 130;
+
+let dots = [];
+let bw, bh, bdpr;
+
+function buildBackground() {
+
+  bw = innerWidth;
+  bh = innerHeight;
+  bdpr = Math.min(devicePixelRatio || 1, 2);
+
+  bg.width = bw * bdpr;
+  bg.height = bh * bdpr;
+
+  bg.style.width = bw + "px";
+  bg.style.height = bh + "px";
+
+  bgCtx.setTransform(bdpr, 0, 0, bdpr, 0, 0);
+
+  const count = Math.min(
+    650,
+    Math.floor(bw * bh / 2500)
+  );
+
+  dots = Array.from({ length: count }, () => {
+
+    const x = Math.random() * bw;
+    const y = Math.random() * bh;
+
+    return {
+      x, y,
+      hx: x,
+      hy: y,
+      vx: 0,
+      vy: 0,
+      drift: Math.random() * Math.PI * 2,
+      size: Math.random() * 1.8 + .8
+    };
+
+  });
+
+}
+
+function drawBackground(time) {
+
+  bgCtx.clearRect(0, 0, bw, bh);
+
+  for (const d of dots) {
+
+    const tx =
+      d.hx + Math.sin(time / 2000 + d.drift) * 12;
+
+    const ty =
+      d.hy + Math.cos(time / 2300 + d.drift) * 12;
+
+    const dx = d.x - mouse.x;
+    const dy = d.y - mouse.y;
+
+    const dist = Math.hypot(dx, dy) || 1;
+
+    if (dist < RADIUS) {
+
+      const force =
+        (RADIUS - dist) / RADIUS * 4;
+
+      d.vx += dx / dist * force;
+      d.vy += dy / dist * force;
+
+    }
+
+    d.vx = (
+      d.vx + (tx - d.x) * .02
+    ) * .88;
+
+    d.vy = (
+      d.vy + (ty - d.y) * .02
+    ) * .88;
+
+    d.x += d.vx;
+    d.y += d.vy;
+
+    bgCtx.fillStyle =
+      d.size > 2.1 ? "#22d3eecc" : "#7ea6ff77";
+
+    bgCtx.fillRect(d.x, d.y, d.size, d.size);
+
+  }
+
+}
+
+function backgroundLoop(time) {
+  drawBackground(time);
+  requestAnimationFrame(backgroundLoop);
+}
+
+addEventListener("pointermove", e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+
+document.documentElement.addEventListener(
+  "pointerleave",
+  () => {
+    mouse.x = mouse.y = -999;
+  }
+);
+
+addEventListener("resize", buildBackground);
+
+buildBackground();
+
+if (!calm) {
+  requestAnimationFrame(backgroundLoop);
+}
+
+
+/* =========================================
+   2. INTERACTIVE TITLE
+========================================= */
+
+const title = document.getElementById("title");
+const originalText = title.textContent;
+
+title.setAttribute("aria-label", originalText);
+
+title.innerHTML = originalText.split(" ").map(word => {
+
+  const hot = word === "dangerous";
+
+  return `
+    <span class="word ${hot ? "hot" : ""}"
+          aria-hidden="true">
+      ${[...word].map(char =>
+        `<span class="ch">${char}</span>`
+      ).join("")}
+    </span>
+  `;
+
+}).join(" ");
+
+function titleWave() {
+
+  title.querySelectorAll(".ch").forEach((ch, i) => {
+
+    setTimeout(() => ch.classList.add("pop"), i * 35);
+
+    setTimeout(
+      () => ch.classList.remove("pop"),
+      i * 35 + 280
+    );
+
+  });
+
+}
+
+title.addEventListener("click", titleWave);
+
+if (!calm) {
+  setTimeout(titleWave, 600);
+}
+
+
+/* =========================================
+   3. INTERACTIVE SNOW EFFECT
+   Attached to Open Dashboard button
+========================================= */
+
+(() => {
+
+  const canvas = document.getElementById("snow");
+  const ctx = canvas.getContext("2d");
+
+  const targets = [
+    ...document.querySelectorAll("[data-snow]")
+  ];
+
+  let W, H, DPR;
+
+  let balls = [];
+  let active = null;
+  let grabbed = null;
+
+  const MAX_RADIUS = 17;
+  const GRAVITY = .38;
+
+  const flakes = Array.from(
+    { length: calm ? 0 : 55 },
+    () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      r: Math.random() * 1.3 + .4,
+      speed: Math.random() * .35 + .12,
+      drift: Math.random() * .3
+    })
+  );
+
+  function resizeSnow() {
+
+    W = innerWidth;
+    H = innerHeight;
+
+    DPR = Math.min(devicePixelRatio || 1, 2);
+
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    targets.forEach(el => {
+
+      const count = Math.max(
+        2,
+        Math.ceil(el.getBoundingClientRect().width / 3)
+      );
+
+      if (!el.snow) {
+
+        el.snow = Array.from(
+          { length: count },
+          (_, i) => 8 + Math.sin(i * .18) * 1.2
+        );
+
+      } else {
+
+        const old = el.snow;
+
+        el.snow = Array.from(
+          { length: count },
+          (_, i) => {
+            const index = Math.round(
+              i / (count - 1) * (old.length - 1)
+            );
+
+            return old[index] ?? 8;
+          }
+        );
+
+      }
+
+    });
+
+  }
+
+  resizeSnow();
+  addEventListener("resize", resizeSnow);
+
+  // Get snow surface
+  function surface(el, x) {
+
+    const r = el.getBoundingClientRect();
+
+    const i = Math.max(
+      0,
+      Math.min(
+        el.snow.length - 1,
+        Math.round(
+          (x - r.left) / r.width *
+          (el.snow.length - 1)
+        )
+      )
+    );
+
+    return {
+      rect: r,
+      index: i,
+      y: r.top - el.snow[i]
+    };
+
+  }
+
+  // Detect cursor over snow
+  function snowTarget(x, y) {
+
+    return targets.find(el => {
+
+      const r = el.getBoundingClientRect();
+
+      return (
+        x >= r.left &&
+        x <= r.right &&
+        y >= r.top - 19 &&
+        y <= r.top + 5
+      );
+
+    });
+
+  }
+
+  // Remove snow as ball moves
+  function carve(el, x, amount) {
+
+    const r = el.getBoundingClientRect();
+
+    const index = Math.round(
+      (x - r.left) / r.width *
+      (el.snow.length - 1)
+    );
+
+    for (let i = -7; i <= 7; i++) {
+
+      const n = index + i;
+
+      if (n < 0 || n >= el.snow.length) continue;
+
+      const falloff = Math.exp(-(i * i) / 15);
+
+      el.snow[n] = Math.max(
+        0,
+        el.snow[n] - amount * falloff
+      );
+
+    }
+
+  }
+
+  // Create snowball
+  function createBall(el, x) {
+
+    const s = surface(el, x);
+
+    const ball = {
+
+      x,
+      y: s.y - 2,
+
+      targetX: x,
+      lastX: x,
+
+      r: 2.5,
+
+      vx: 0,
+      vy: 0,
+
+      el,
+      falling: false
+
+    };
+
+    balls.push(ball);
+
+    return ball;
+
+  }
+
+  // Drop ball from border
+  function drop(ball, direction = 0) {
+
+    if (!ball || ball.falling) return;
+
+    ball.el = null;
+    ball.falling = true;
+
+    ball.vx = direction;
+    ball.vy = 1;
+
+    if (active === ball) {
+      active = null;
+    }
+
+  }
+
+  // Detect existing snowballs
+  function ballAt(x, y) {
+
+    for (let i = balls.length - 1; i >= 0; i--) {
+
+      const b = balls[i];
+
+      if (
+        Math.hypot(x - b.x, y - b.y) <
+        b.r + 8
+      ) {
+        return b;
+      }
+
+    }
+
+    return null;
+
+  }
+
+  // Smooth automatic snowball formation
+  addEventListener("pointermove", e => {
+
+    const x = e.clientX;
+    const y = e.clientY;
+
+    // Moving an existing ball
+    if (grabbed) {
+
+      grabbed.vx = x - grabbed.x;
+      grabbed.vy = y - grabbed.y;
+
+      grabbed.x = x;
+      grabbed.y = y;
+
+      grabbed.el = null;
+      grabbed.falling = false;
+
+      return;
+
+    }
+
+    const el = snowTarget(x, y);
+
+    if (!el) {
+
+      if (active) {
+
+        const direction = Math.max(
+          -3,
+          Math.min(3, (x - active.x) * .12)
+        );
+
+        drop(active, direction);
+
+      }
+
+      return;
+
+    }
+
+    // Create new ball when entering border
+    if (!active || active.el !== el) {
+
+      if (active) {
+        drop(active);
+      }
+
+      active = createBall(el, x);
+
+    }
+
+    active.targetX = x;
+
+  });
+
+  // Pick up an existing ball
+  addEventListener("pointerdown", e => {
+
+    const ball = ballAt(e.clientX, e.clientY);
+
+    if (!ball) return;
+
+    grabbed = ball;
+
+    if (active === ball) {
+      active = null;
+    }
+
+    ball.el = null;
+    ball.falling = false;
+
+    e.preventDefault();
+
+  });
+
+  // Release and throw
+  function release(e) {
+
+    if (!grabbed) return;
+
+    const x = e.clientX;
+    const y = e.clientY;
+
+    const el = targets.find(t => {
+
+      const r = t.getBoundingClientRect();
+
+      return (
+        x >= r.left &&
+        x <= r.right &&
+        y >= r.top - 35 &&
+        y <= r.top + 25
+      );
+
+    });
+
+    if (el) {
+
+      const s = surface(el, x);
+
+      grabbed.el = el;
+
+      grabbed.x = x;
+      grabbed.targetX = x;
+      grabbed.lastX = x;
+
+      grabbed.y = s.y - grabbed.r * .68;
+
+      grabbed.vx = 0;
+      grabbed.vy = 0;
+
+    } else {
+
+      grabbed.el = null;
+      grabbed.falling = true;
+
+      grabbed.vx *= 1.2;
+      grabbed.vy *= 1.2;
+
+    }
+
+    grabbed = null;
+
+  }
+
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
+
+  // Draw snow cap
+  function drawSnow(el) {
+
+    const r = el.getBoundingClientRect();
+
+    ctx.beginPath();
+    ctx.moveTo(r.left, r.top + 3);
+
+    for (let i = 0; i < el.snow.length; i++) {
+
+      const x =
+        r.left + i / (el.snow.length - 1) * r.width;
+
+      const y = r.top - el.snow[i];
+
+      ctx.lineTo(x, y);
+
+    }
+
+    ctx.lineTo(r.right, r.top + 3);
+
+    ctx.quadraticCurveTo(
+      r.right,
+      r.top + 6,
+      r.right - 8,
+      r.top + 4
+    );
+
+    ctx.lineTo(r.left + 8, r.top + 4);
+
+    ctx.quadraticCurveTo(
+      r.left,
+      r.top + 6,
+      r.left,
+      r.top + 3
+    );
+
+    ctx.closePath();
+    ctx.fill();
+
+  }
+
+  // Update snowballs
+  function updateBall(b, dt) {
+
+    if (b === grabbed) return;
+
+    // Ball on top of button
+    if (b.el && !b.falling) {
+
+      const r = b.el.getBoundingClientRect();
+
+      const dx = b.targetX - b.x;
+
+      // Smooth cursor following
+      b.x += dx * (1 - Math.pow(.72, dt));
+
+      const distance = Math.abs(b.x - b.lastX);
+
+      // Collect snow and grow
+      if (b === active || distance > .05) {
+
+        b.r = Math.min(
+          MAX_RADIUS,
+          b.r + distance * .055
+        );
+
+      }
+
+      const s = surface(b.el, b.x);
+
+      b.y += (
+        s.y - b.r * .68 - b.y
+      ) * (1 - Math.pow(.65, dt));
+
+      // Leave a trail
+      if (distance > .05) {
+        carve(
+          b.el,
+          b.x,
+          .3 + b.r * .055
+        );
+      }
+
+      b.lastX = b.x;
+
+      // Fall from either end of button
+      if (
+        b.x >= r.right - b.r ||
+        b.x <= r.left + b.r
+      ) {
+
+        const direction =
+          b.x >= r.right - b.r ? 1 : -1;
+
+        drop(b, direction * 1.3);
+
+      }
+
+      return;
+
+    }
+
+    // Gravity
+    b.vy += GRAVITY * dt;
+
+    b.vx *= Math.pow(.997, dt);
+
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    // Ground bounce
+    if (b.y + b.r > H - 5) {
+
+      b.y = H - b.r - 5;
+
+      b.vy *= -.25;
+      b.vx *= .86;
+
+      if (Math.abs(b.vy) < .45) {
+        b.vy = 0;
+      }
+
+    }
+
+    // Remove balls that leave the screen
+    if (
+      b.x < -100 ||
+      b.x > W + 100 ||
+      b.y > H + 100
+    ) {
+
+      const i = balls.indexOf(b);
+
+      if (i !== -1) {
+        balls.splice(i, 1);
+      }
+
+    }
+
+  }
+
+  // Snowball collisions
+  function collisions() {
+
+    for (let i = 0; i < balls.length; i++) {
+
+      for (let j = i + 1; j < balls.length; j++) {
+
+        const a = balls[i];
+        const b = balls[j];
+
+        if (a === grabbed || b === grabbed) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+
+        const dist = Math.hypot(dx, dy);
+
+        const min = a.r + b.r - 1;
+
+        if (dist === 0 || dist >= min) continue;
+
+        const overlap = (min - dist) * .5;
+
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        if (!a.el) {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+        }
+
+        if (!b.el) {
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        }
+
+      }
+
+    }
+
+  }
+
+  // Draw ball
+  function drawBall(b) {
+
+    ctx.beginPath();
+
+    ctx.arc(
+      b.x,
+      b.y,
+      b.r,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+
+  }
+
+  // Animation loop
+  let last = performance.now();
+
+  function frame(now) {
+
+    const dt = Math.min(
+      (now - last) / 16.67,
+      2
+    );
+
+    last = now;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Floating background snow
+    ctx.fillStyle = "#aebed4";
+
+    flakes.forEach(f => {
+
+      f.y += f.speed * dt;
+
+      f.x += Math.sin(f.y / 40) * f.drift * .1;
+
+      if (f.y > H) {
+        f.y = -5;
+        f.x = Math.random() * W;
+      }
+
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+
+    });
+
+    // Snow layer
+    ctx.fillStyle = "#f4f7ff";
+
+    targets.forEach(drawSnow);
+
+    // Balls
+    balls.slice().forEach(b => {
+      updateBall(b, dt);
+    });
+
+    collisions();
+
+    ctx.fillStyle = "#f4f7ff";
+
+    balls.forEach(drawBall);
+
+    requestAnimationFrame(frame);
+
+  }
+
+  requestAnimationFrame(frame);
+
+})();
+
+/* ================ APP ROUTING + DATA ADAPTER ==================
+   Configure window.MAILFORENSICS_CONFIG = { apiBaseUrl: "/api" }
+   before this script. The live UI starts with no records and loads
+   POST /emails/scan results from the existing backend API.
+================================================================ */
+(() => {
+ const app = document.getElementById("app");
+ const landing = document.querySelector("body > main");
+ const openButton = document.getElementById("snowButton");
+ const pageContent = document.getElementById("pageContent");
+ const navButtons = [...document.querySelectorAll("#app [data-page]")];
+ const themes = ["dark","light","neon"];
+ let themeIndex = 0;
+ let currentPage = "dashboard";
+ let selectedId = null;
+ let emails = [];
+ let scanError = "";
+ let scanState = "Not scanned";
+ let apiBase = (window.MAILFORENSICS_CONFIG && window.MAILFORENSICS_CONFIG.apiBaseUrl || "").replace(/\/$/,"");
+ const $ = (sel,root=document)=>root.querySelector(sel);
+ const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const dateFmt = v => v ? new Date(v).toLocaleString() : "Not available";
+ const riskClass = s => s>=70?"high":s>=30?"review":"low";
+ const statusFor = s => s>=70?"High risk":s>=30?"Needs review":"Low";
+ const toast = msg => {let el=$("#appToast");if(!el){el=document.createElement("div");el.id="appToast";el.className="toast";app.append(el)}el.textContent=msg;el.classList.remove("hidden");clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.add("hidden"),2800)};
+ const api = async (path,options={}) => {
+  if(!apiBase) throw new Error("API base URL is not configured.");
+  const response=await fetch(apiBase+path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  if(!response.ok){
+   let detail="";
+   try{const body=await response.json();detail=body.detail?" — "+body.detail:""}catch{}
+   throw new Error(`API request failed (${response.status})${detail}`);
+  }
+  return response.status===204?null:response.json();
+ };
+ function parseAuthentication(raw, gmailResults){
+  const text=[raw,...(gmailResults||[])].filter(Boolean).join("; ");
+  const result=(name)=>{
+   const match=text.match(new RegExp(name+"=([a-z]+)","i"));
+   if(match)return match[1].charAt(0).toUpperCase()+match[1].slice(1);
+   return "Not provided";
+  };
+  return {dkim:result("dkim"),dmarc:result("dmarc"),spf:"Not checked"};
+ }
+ function normalizeBackendEmail(record){
+  const findings=(record.findings||[]).map(f=>({
+   title:String(f.code||"Finding").replace(/_/g," "),
+   points:Number(f.points)||0,
+   category:"Rule-based finding",
+   evidence:f.description||"No finding description returned."
+  }));
+  const links=(record.links||[]).map(link=>link?.url).filter(Boolean);
+  const location=record.geolocation||null;
+  const auth=parseAuthentication(record.authentication_result,record.gmail_authentication_results);
+  const score=Number(record.score)||0;
+  return {
+   id:record.id,
+   sender:record.from||"Not provided",
+   subject:"Subject not returned by backend",
+   domain:record.domain||"Not provided",
+   score,
+   status:statusFor(score),
+   date:null,
+   auth,
+   findings,
+   headers:{
+    from:record.from||"Not provided",
+    authentication:record.authentication_result||record.gmail_authentication_results?.join("; ")||"Not provided",
+    received:[]
+   },
+   ips:record.origin_ip?[record.origin_ip]:[],
+   geolocation:location,
+   networkOrganization:record.network_organization||null,
+   urls:links,
+   html:null,
+   advisory:{
+    summary:"No AI-generated review is exposed by the live API.",
+    interpretation:"The score and findings are the original rule-based results from the backend.",
+    recommendations:["Review the sender and links using approved security procedures."],
+    limitations:[
+     "The live API does not return subject, message body, Received headers, or raw HTML.",
+     "GeoIP and ASN values may be unavailable.",
+     "PDF reports are available only through the separate backend CLI workflow."
+    ]
+   },
+   rawBackendRecord:record
+  };
+ }
+ async function loadEmails(){
+  if(!apiBase){emails=[];scanError="API base URL is not configured.";scanState="Not connected";$("#sidebarConnection").textContent="API connection not configured";render();return}
+  scanError="";
+  scanState="Scanning…";
+  $("#sidebarConnection").textContent="Scanning Gmail…";
+  try{
+   const data=await api("/emails/scan?limit=20",{method:"POST"});
+   emails=(data.emails||[]).map(normalizeBackendEmail);
+   scanState=emails.length?"Connected":"No new emails";
+   $("#sidebarConnection").textContent=emails.length?"API connected":"No unseen emails";
+   if(!emails.length)toast("Scan completed. No unseen Gmail messages were returned.");
+   render();
+  }catch(err){
+   emails=[];
+   scanState="Unavailable";
+   const detail=String(err?.message||err);
+   scanError=detail.includes("Google OAuth client credentials were not found")
+    ?"Gmail OAuth credentials are missing. Add credentials.json to the project root (or set GOOGLE_OAUTH_CREDENTIALS), then retry."
+    :`Email scan failed: ${detail}`;
+   $("#sidebarConnection").textContent="Gmail scan unavailable";
+   toast(scanError);
+   render();
+  }
+ }
+ const metric=(label,value,note)=>`<article class="metric"><div class="metric-label">${label}</div><div class="metric-num">${value}</div><div class="metric-label">${note}</div></article>`;
+ const badge=(s)=>`<span class="pill ${riskClass(Number(s))}">${esc(statusFor(Number(s)))}</span>`;
+ const tableRows=(rows)=>rows.map(e=>`<tr data-open="${esc(e.id)}"><td>${esc(e.sender)}</td><td>${esc(e.subject)}</td><td>${esc(e.domain)}</td><td><strong>${Number(e.score)||0}</strong></td><td>${badge(e.score)}</td><td>${dateFmt(e.date)}</td></tr>`).join("");
+ const table=(rows)=>`<div class="table-wrap"><table><thead><tr><th>Sender</th><th>Subject</th><th>Domain</th><th>Score</th><th>Status</th><th>Date</th></tr></thead><tbody>${tableRows(rows)||`<tr><td colspan="6"><div class="empty">No matching investigations found.</div></td></tr>`}</tbody></table></div>`;
+ function dashboard(){
+  const high=emails.filter(e=>e.score>=70).length,review=emails.filter(e=>e.score>=30&&e.score<70).length,low=emails.filter(e=>e.score<30).length;
+  const total=emails.length||0, pct=n=>total?Math.round(n/total*100):0;
+  return `<div class="page-head"><div><h1>Dashboard</h1><p class="sub">Overview of analysed email activity and items that need attention.</p></div><button class="app-btn primary" data-go="investigations">View investigations →</button></div>
+  ${scanError?`<div class="notice" role="alert" style="margin-bottom:16px">${esc(scanError)}</div>`:scanState==="No new emails"?`<div class="notice" style="margin-bottom:16px">Scan completed successfully. No unseen Gmail messages from the last 24 hours were found.</div>`:""}
+  <div class="grid metrics">${metric("Emails analysed",total,"Available records")}${metric("High risk",high,"Requires priority review")}${metric("Needs review",review,"Manual verification suggested")}${metric("Reports",total,"Available investigation records")}</div>
+  <div class="grid two-col"><section class="surface"><h2>Risk distribution</h2><div class="risk-bars">
+   <div class="bar-line"><span>Low</span><div class="bar-track"><div class="bar-fill" style="width:${pct(low)}%;background:var(--low)"></div></div><b>${low}</b></div>
+   <div class="bar-line"><span>Needs review</span><div class="bar-track"><div class="bar-fill" style="width:${pct(review)}%;background:var(--warn)"></div></div><b>${review}</b></div>
+   <div class="bar-line"><span>High</span><div class="bar-track"><div class="bar-fill" style="width:${pct(high)}%;background:var(--high)"></div></div><b>${high}</b></div>
+  </div></section><section class="surface"><h2>System status</h2><div class="status-list">
+   <div class="status-row"><span>Scanner</span><b>${esc(scanState)}</b></div><div class="status-row"><span>API base URL</span><b>${apiBase?"Configured":"Not configured"}</b></div><div class="status-row"><span>Data source</span><b>${apiBase?"Gmail scan":"Unavailable"}</b></div><div class="status-row"><span>Last refresh</span><b>${new Date().toLocaleTimeString()}</b></div>
+  </div></section></div>
+  <section class="surface"><div class="page-head" style="margin-bottom:8px"><div><h2>Recent investigations</h2><p class="sub">Select a record to inspect its findings and technical evidence.</p></div><button class="app-btn" data-go="investigations">All investigations</button></div>${table([...emails].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5))}</section>`;
+ }
+ function investigations(){
+  return `<div class="page-head"><div><h1>Investigations</h1><p class="sub">Search, filter and sort analysed email records. Select a row to open its detail page.</p></div></div>
+  <section class="surface"><div class="toolbar"><input id="searchFilter" class="field search" placeholder="Search sender, subject or domain" aria-label="Search investigations"><select id="riskFilter" class="field"><option value="all">Risk: All</option><option value="high">High risk</option><option value="review">Needs review</option><option value="low">Low</option></select><select id="authFilter" class="field"><option value="all">Auth: All</option><option value="fail">Any failure</option><option value="pass">All pass</option></select><select id="sortFilter" class="field"><option value="new">Newest</option><option value="old">Oldest</option><option value="scoreHigh">Highest score</option><option value="scoreLow">Lowest score</option></select><button class="app-btn" id="clearFilters">Clear filters</button></div><div id="investigationTable">${table(emails)}</div></section>`;
+ }
+ function manual(){
+  return `<div class="page-head"><div><h1>Analyze an Email</h1><p class="sub">Manual raw-email analysis is not available in the connected backend.</p></div></div>
+  <section class="surface">
+   <div class="notice">The backend currently scans unseen Gmail messages only. It has no endpoint for submitting pasted email content, so this page will not submit or analyze your text.</div>
+   <label for="manualEmail"><strong>Raw email content or headers</strong></label>
+   <textarea id="manualEmail" class="field manual-email" placeholder="Paste an email or its headers here. Analysis is unavailable until backend support is added."></textarea>
+   <button class="app-btn primary" style="margin-top:12px" disabled>Analyze Email — Unavailable</button>
+  </section>`;
+ }
+ function detail(){
+  const e=emails.find(x=>x.id===selectedId)||emails[0];if(!e)return `<div class="empty">Select an investigation first.</div>`;
+  return `<div class="page-head"><div><button class="app-btn" data-go="investigations">← Back to investigations</button><h1 style="margin-top:16px">${esc(e.subject)}</h1><p class="sub">${esc(e.sender)} · ${esc(e.domain)} · ${dateFmt(e.date)}</p></div><div style="text-align:right"><div class="score-ring">${Number(e.score)||0}<span style="font-size:1rem;color:var(--muted)"> /100</span></div>${badge(e.score)}<p class="sub">Heuristic risk indicator</p></div></div>
+  <div class="notice">The risk score is a heuristic indicator based on available signals, not a probability of malicious activity.</div>
+  <div class="grid detail-grid"><section class="surface"><h2>Security findings</h2>${(e.findings||[]).map(f=>`<article class="finding"><div class="finding-top"><div><h3>${esc(f.title)}</h3><p>${esc(f.category||"Finding")} · Evidence: ${esc(f.evidence)}</p></div><strong style="color:var(--high)">+${Number(f.points)||0}</strong></div></article>`).join("")||`<p class="sub">No configured findings were returned for this record.</p>`}
+  <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:18px"><button class="app-btn" data-go="forensics">View forensic details</button><button class="app-btn" data-go="reports">View report</button><button class="app-btn primary" id="downloadCurrent">Download JSON</button></div></section>
+  <aside class="surface"><h2>Authentication</h2>${Object.entries(e.auth||{}).map(([k,v])=>`<div class="kv"><span>${esc(k.toUpperCase())}</span><b>${esc(v)}</b></div>`).join("")}
+  <h2 style="margin-top:22px">Security advisory</h2><p class="sub">${esc(e.advisory?.summary||"No advisory available.")}</p><h3 style="margin-top:15px">Recommendations</h3><ul class="sub" style="padding-left:18px">${(e.advisory?.recommendations||[]).map(x=>`<li style="margin:6px 0">${esc(x)}</li>`).join("")}</ul></aside></div>`;
+ }
+ function forensics(){
+  const e=emails.find(x=>x.id===selectedId)||emails[0];if(!e)return `<div class="empty">No investigation selected.</div>`;
+  const location=e.geolocation;
+  const latitude=location?.latitude,longitude=location?.longitude;
+  const lat=Number(latitude),lng=Number(longitude);
+  const hasCoordinates=latitude!==null&&latitude!==""&&longitude!==null&&longitude!==""&&Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
+  const place=[location?.city,location?.country].filter(Boolean).join(", ");
+  const originIp=e.ips?.[0]||null;
+  return `<div class="page-head"><div><h1>Forensic intelligence</h1><p class="sub">Technical evidence returned for ${esc(e.sender)}.</p></div><button class="app-btn" data-go="detail">← Back to investigation</button></div>
+  <div class="notice">Only evidence present in the selected record is displayed. Relay IPs do not necessarily identify the original sender.</div>
+  <div class="grid two-col"><section class="surface"><h2>Sender intelligence</h2><div class="kv"><span>Email</span><b>${esc(e.sender)}</b></div><div class="kv"><span>Domain</span><b>${esc(e.domain)}</b></div><h2 style="margin-top:20px">Relay path</h2><div class="risk-bars">${(e.headers?.received||[]).map((x,i)=>`<div class="status-row"><span>${i+1}. ${i===0?"Sending host":i===(e.headers.received.length-1)?"Inbox server":"Relay server"}</span><b>${esc(x)}</b></div>`).join("")||`<p class="sub">No Received path parsed.</p>`}</div></section>
+  <section class="surface"><h2>Authentication results</h2><pre>${esc(e.headers?.authentication||"Not available")}</pre><h2 style="margin-top:20px">IP intelligence</h2><div class="kv"><span>Origin IP</span><b>${esc(originIp||"Origin IP unavailable")}</b></div><div class="kv"><span>GeoIP location</span><b>${esc(hasCoordinates?(place||"Location name unavailable"):"Geolocation unavailable")}</b></div><div class="kv"><span>Network organization</span><b>${esc(e.networkOrganization||"Not available")}</b></div><p class="sub" style="margin-top:10px">IP geolocation is approximate and does not establish the sender's physical location.</p></section></div>
+  <section class="surface" style="margin-top:16px"><h2>IP geolocation map</h2>${hasCoordinates?`<div id="geoMap" class="map-shell" role="application" aria-label="Approximate IP geolocation map"></div>`:`<p class="sub">Geolocation unavailable. No map marker is shown because valid coordinates were not returned by the backend.</p>`}<p class="sub" style="margin-top:10px">Map location is approximate and does not identify the sender's physical location. Map tiles are provided by OpenStreetMap.</p></section>
+  <section class="surface" style="margin-top:16px"><h2>Email headers</h2>${Object.entries(e.headers||{}).filter(([k])=>k!=="received").map(([k,v])=>`<details><summary>${esc(k)}</summary><pre>${esc(v)}</pre></details>`).join("")}${(e.headers?.received||[]).map((v,i)=>`<details><summary>Received ${i+1}</summary><pre>${esc(v)}</pre></details>`).join("")}</section>
+  <section class="surface" style="margin-top:16px"><h2>URLs (plain text)</h2>${(e.urls||[]).map(u=>`<div class="kv"><span>URL</span><code>${esc(u)}</code></div>`).join("")||`<p class="sub">No URLs returned.</p>`}<h2 style="margin-top:20px">HTML analysis</h2><p class="sub">Raw HTML and password/hidden-element indicators are not exposed by the live API.</p></section>`;
+ }
+ function reports(){
+  return `<div class="page-head"><div><h1>Reports</h1><p class="sub">Review investigation summaries and export the available report data.</p></div></div><section class="surface"><div class="notice">PDF generation is not exposed by the live API. Use the existing backend CLI workflow for PDF reports.</div>${table(emails)}<p class="sub" style="margin-top:12px">Choose a record to preview its report or download the live backend JSON result.</p><div id="reportActions" class="toolbar" style="margin-top:14px"><select id="reportSelect" class="field">${emails.map(e=>`<option value="${esc(e.id)}">${esc(e.sender)} — ${esc(e.subject)}</option>`).join("")}</select><button class="app-btn" id="previewReport">Preview report</button><button class="app-btn primary" id="downloadReport">Download JSON</button></div><div id="reportPreview"></div></section>`;
+ }
+ function settings(){
+  return `<div class="page-head"><div><h1>Settings</h1><p class="sub">Connect the application to your backend and configure its appearance.</p></div></div>
+  <section class="surface"><h2>API connection</h2><div class="notice">Keep API secrets on your server. Do not place private API tokens in browser-side HTML or JavaScript.</div><div class="setting-row"><label for="apiUrl">API base URL</label><input id="apiUrl" class="field" placeholder="/api or https://your-domain/api" value="${esc(apiBase)}"></div><div class="setting-row"><label>Connection status</label><span id="apiStatus">${apiBase?"Configured — test connection":"Not connected"}</span></div><div style="margin-top:16px;display:flex;gap:9px;flex-wrap:wrap"><button class="app-btn primary" id="saveApi">Save API URL</button><button class="app-btn" id="testApi">Test connection</button></div></section>
+  <section class="surface" style="margin-top:16px"><h2>Appearance</h2><div class="setting-row"><label for="themeSelect">Interface theme</label><select class="field" id="themeSelect"><option value="dark">Dark / Blue</option><option value="light">White / Light</option><option value="neon">Neon</option></select></div></section>
+  <section class="surface" style="margin-top:16px"><h2>Application information</h2><div class="kv"><span>Application</span><b>MailForensics</b></div><div class="kv"><span>Integration</span><b>REST API adapter ready</b></div><div class="kv"><span>Privacy</span><b>Browser does not store API secrets</b></div><div class="kv"><span>Version</span><b>0.2.0</b></div></section>`;
+ }
+ function initializeGeoMap(){
+  const element=$("#geoMap");
+  if(!element)return;
+  const email=emails.find(item=>item.id===selectedId)||emails[0];
+  const location=email?.geolocation;
+  const lat=Number(location?.latitude),lng=Number(location?.longitude);
+  if(!window.L){
+   element.innerHTML='<p class="sub" style="padding:18px">Map library unavailable. Geolocation coordinates remain available in the investigation data.</p>';
+   return;
+  }
+  const map=window.L.map(element,{scrollWheelZoom:false}).setView([lat,lng],5);
+  window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+   attribution:"&copy; OpenStreetMap contributors"
+  }).addTo(map);
+  const place=[location?.city,location?.country].filter(Boolean).join(", ")||"Approximate IP geolocation";
+  const originIp=email.ips?.[0]||"Origin IP unavailable";
+  const network=email.networkOrganization||"Not available";
+  window.L.marker([lat,lng]).addTo(map)
+   .bindPopup(`<strong>${esc(place)}</strong><br>IP: ${esc(originIp)}<br>Network: ${esc(network)}`);
+ }
+ function render(){
+  const titles={dashboard:"Dashboard",investigations:"Investigations",manual:"Analyze an Email",detail:"Investigation detail",forensics:"Forensic intelligence",reports:"Reports",settings:"Settings"};
+  $("#topTitle").textContent=titles[currentPage]||"Dashboard";
+  navButtons.forEach(b=>b.classList.toggle("active",b.dataset.page===currentPage || (currentPage==="detail"&&b.dataset.page==="investigations")));
+  const views={dashboard,investigations,manual,detail,forensics,reports,settings};
+  pageContent.innerHTML=(views[currentPage]||dashboard)();
+  if(currentPage==="investigations") bindFilters();
+  if(currentPage==="forensics") initializeGeoMap();
+  if(currentPage==="settings"){
+   $("#themeSelect").value=app.dataset.theme;
+    $("#saveApi").onclick=()=>{apiBase=$("#apiUrl").value.trim().replace(/\/$/,"");window.MAILFORENSICS_CONFIG={...(window.MAILFORENSICS_CONFIG||{}),apiBaseUrl:apiBase};$("#sidebarConnection").textContent=apiBase?"API configured":"API connection not configured";$("#apiStatus").textContent=apiBase?"URL saved. Testing connection…":"Not connected";toast("API URL saved for this session.");loadEmails()};
+   $("#testApi").onclick=async()=>{const url=$("#apiUrl").value.trim().replace(/\/$/,"");if(!url){$("#apiStatus").textContent="Enter an API base URL first.";return}try{const r=await fetch(url+"/health");if(!r.ok)throw new Error("HTTP "+r.status);$("#apiStatus").textContent="Connection successful";toast("API health check passed.")}catch(err){$("#apiStatus").textContent="Connection failed: "+err.message;toast("Could not reach the health endpoint.")}};
+  }
+  if(currentPage==="reports"){
+   $("#previewReport").onclick=()=>{const e=emails.find(x=>x.id===$("#reportSelect").value);$("#reportPreview").innerHTML=e?`<div class="finding"><h3>${esc(e.subject)}</h3><p>${esc(e.sender)} · Score ${e.score}/100 · ${esc(statusFor(e.score))}</p><p>${esc(e.advisory?.summary||"No summary available.")}</p></div>`:""};
+   $("#downloadReport").onclick=()=>downloadJson(emails.find(x=>x.id===$("#reportSelect").value));
+  }
+  if(currentPage==="detail" && $("#downloadCurrent")) $("#downloadCurrent").onclick=()=>downloadJson(emails.find(x=>x.id===selectedId));
+ }
+ function bindFilters(){
+  const apply=()=>{
+   const q=$("#searchFilter").value.toLowerCase(),risk=$("#riskFilter").value,auth=$("#authFilter").value,sort=$("#sortFilter").value;
+   let rows=emails.filter(e=>(`${e.sender} ${e.subject} ${e.domain}`.toLowerCase().includes(q))&&(risk==="all"||(risk==="high"&&e.score>=70)||(risk==="review"&&e.score>=30&&e.score<70)||(risk==="low"&&e.score<30))&&(auth==="all"||(auth==="fail"&&Object.values(e.auth||{}).some(v=>String(v).toLowerCase()==="fail"))||(auth==="pass"&&Object.values(e.auth||{}).length&&Object.values(e.auth||{}).every(v=>String(v).toLowerCase()==="pass"))));
+   rows.sort((a,b)=>sort==="old"?new Date(a.date)-new Date(b.date):sort==="scoreHigh"?b.score-a.score:sort==="scoreLow"?a.score-b.score:new Date(b.date)-new Date(a.date));
+   $("#investigationTable").innerHTML=table(rows);
+  };
+  ["searchFilter","riskFilter","authFilter","sortFilter"].forEach(id=>$("#"+id).addEventListener(id==="searchFilter"?"input":"change",apply));
+  $("#clearFilters").onclick=()=>{$("#searchFilter").value="";$("#riskFilter").value="all";$("#authFilter").value="all";$("#sortFilter").value="new";apply()};
+ }
+ function downloadJson(e){
+  if(!e){toast("No report record selected.");return}
+  const payload=e.rawBackendRecord||e;
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`mailforensics-${e.id}.json`;a.click();URL.revokeObjectURL(url);toast("JSON report downloaded.");
+ }
+ function go(page){currentPage=page;render();$("#appSidebar").classList.remove("open");pageContent.focus({preventScroll:true});}
+ document.addEventListener("click",e=>{
+  const nav=e.target.closest("#app [data-page]");if(nav){go(nav.dataset.page);return}
+  const row=e.target.closest("#app tr[data-open]");if(row){selectedId=row.dataset.open;go("detail");return}
+  const goBtn=e.target.closest("#app [data-go]");if(goBtn){go(goBtn.dataset.go);return}
+ });
+ navButtons.forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
+ $("#menuToggle").onclick=()=>$("#appSidebar").classList.toggle("open");
+ $("#themeToggle").onclick=()=>{themeIndex=(themeIndex+1)%themes.length;setTheme(themes[themeIndex])};
+ function setTheme(t){app.dataset.theme=t;themeIndex=themes.indexOf(t);$("#themeToggle").textContent=t==="dark"?"◐ Dark":t==="light"?"☼ Light":"✧ Neon";if($("#themeSelect"))$("#themeSelect").value=t}
+ $("#refreshBtn").onclick=()=>{toast("Refreshing records…");loadEmails()};
+ $("#exitApp").onclick=()=>{app.classList.remove("active");landing.style.display="";document.getElementById("bg").style.display="";document.getElementById("snow").style.display="";window.scrollTo({top:0,behavior:"smooth"})};
+ document.querySelectorAll("[data-open-dashboard]").forEach(btn=>btn.addEventListener("click",e=>{e.preventDefault();openDashboard()}));
+ function openDashboard(){
+  landing.style.display="none";document.getElementById("bg").style.display="none";document.getElementById("snow").style.display="none";
+  app.classList.add("active");history.replaceState(null,"","#app");go("dashboard");loadEmails();
+ }
+ openButton.addEventListener("click",e=>{
+  e.preventDefault();openDashboard();
+ });
+
+ const revealItems=document.querySelectorAll(".reveal");
+ if("IntersectionObserver" in window){
+  const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
+   if(entry.isIntersecting){entry.target.classList.add("visible");observer.unobserve(entry.target)}
+  }),{threshold:.12});
+  revealItems.forEach(el=>observer.observe(el));
+ } else revealItems.forEach(el=>el.classList.add("visible"));
+ if(location.hash==="#app"){landing.style.display="none";document.getElementById("bg").style.display="none";document.getElementById("snow").style.display="none";app.classList.add("active");go("dashboard");loadEmails();}
+ setTheme("dark");
+})();
+
+</script>
+
+</body>
+</html>
