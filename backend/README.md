@@ -49,3 +49,6 @@ The interactive API reference is available at
 [`http://127.0.0.1:8000/docs`](http://127.0.0.1:8000/docs). The complete endpoint
 and response documentation is in
 [`Documentaion/API.md`](Documentaion/API.md).
+
+Function parameters, return values, and the scanner/report call paths are
+documented in [`Documentaion/FUNCTION_REFERENCE.md`](Documentaion/FUNCTION_REFERENCE.md).
