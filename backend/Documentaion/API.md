@@ -1,6 +1,7 @@
 # Backend API
 
 Base URL for local development: `http://127.0.0.1:8000`
+URL for API Documentation: 'http://127.0.0.1:8080/docs'
 
 FastAPI also serves an interactive OpenAPI reference at `/docs` and the raw
 OpenAPI schema at `/openapi.json`.
