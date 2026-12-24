@@ -773,6 +773,7 @@ body > main.landing { width:min(1500px, 94%); }
     <button class="nav-btn active" data-page="dashboard">▦ <span>Dashboard</span></button>
     <button class="nav-btn" data-page="investigations">⌕ <span>Investigations</span></button>
     <button class="nav-btn" data-page="manual">✉ <span>Analyze an Email</span></button>
+    <button class="nav-btn" data-page="history">◷ <span>History</span></button>
     <button class="nav-btn" data-page="forensics">⌘ <span>Forensics</span></button>
     <button class="nav-btn" data-page="reports">▤ <span>Reports</span></button>
     <button class="nav-btn" data-page="settings">⚙ <span>Settings</span></button>
@@ -1597,8 +1598,60 @@ if (!calm) {
  let currentPage = "dashboard";
  let selectedId = null;
  let emails = [];
+ let historyEmails = [];
+ let historyError = "";
+ let historyState = "Not loaded";
  let scanError = "";
+ let scanFailedStage = "";
+ let scanStage = "idle";
+ let scanStageMessage = "Ready to connect to Gmail.";
+ let scanAuthUrl = null;
+ let scanNoNewEmails = false;
  let scanState = "Not scanned";
+ let scanInProgress = false;
+ let scanStatusTimer = null;
+ const OAUTH_STAGE_LABELS = {
+  oauth_setup: "Google OAuth credentials setup",
+  starting: "Starting Gmail connection",
+  oauth_initiated: "Google authentication started",
+  auth_url_generated: "Google authorization URL generated",
+  waiting_for_google_authorization: "Waiting for Google authorization",
+  callback_received: "OAuth callback received",
+  oauth_callback: "OAuth callback validation",
+  code_received: "Authorization code received",
+  token_exchange: "Exchanging authorization code for token",
+  token_refresh: "Refreshing saved Google token",
+  token_storage: "Saving OAuth token locally",
+  access_token_received: "Authentication successful",
+  google_authorization: "Google authorization",
+  gmail_connection: "Connecting to Gmail API",
+  email_fetch: "Fetching emails from Gmail",
+  completed: "Emails loaded successfully",
+  unexpected_error: "Unexpected backend error"
+ };
+ const OAUTH_PROGRESS_STEPS = [
+  { key: "oauth_initiated", label: "Google authentication started" },
+  { key: "waiting_for_google_authorization", label: "Waiting for Google authorization" },
+  { key: "code_received", label: "Callback & authorization code received" },
+  { key: "token_exchange", label: "Exchanging token with Google" },
+  { key: "access_token_received", label: "Authentication successful" },
+  { key: "gmail_connection", label: "Connecting to Gmail" },
+  { key: "email_fetch", label: "Fetching emails" },
+  { key: "completed", label: "Emails loaded successfully" }
+ ];
+ const STAGE_ORDER = {
+  starting: 0,
+  oauth_initiated: 1,
+  auth_url_generated: 1,
+  waiting_for_google_authorization: 2,
+  callback_received: 3,
+  code_received: 3,
+  token_exchange: 4,
+  access_token_received: 5,
+  gmail_connection: 6,
+  email_fetch: 7,
+  completed: 8
+ };
  let apiBase = (window.MAILFORENSICS_CONFIG && window.MAILFORENSICS_CONFIG.apiBaseUrl || "").replace(/\/$/,"");
  const $ = (sel,root=document)=>root.querySelector(sel);
  const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1615,6 +1668,20 @@ if (!calm) {
    throw new Error(`API request failed (${response.status})${detail}`);
   }
   return response.status===204?null:response.json();
+ };
+ const apiBlob = async (path,body) => {
+  if(!apiBase)throw new Error("API base URL is not configured.");
+  const response=await fetch(apiBase+path,{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(body)
+  });
+  if(!response.ok){
+   let detail="";
+   try{const result=await response.json();detail=result.detail?" — "+result.detail:""}catch{}
+   throw new Error(`API request failed (${response.status})${detail}`);
+  }
+  return response.blob();
  };
  function parseAuthentication(raw, gmailResults){
   const text=[raw,...(gmailResults||[])].filter(Boolean).join("; ");
@@ -1639,11 +1706,12 @@ if (!calm) {
   return {
    id:record.id,
    sender:record.from||"Not provided",
-   subject:"Subject not returned by backend",
+   subject:record.subject||"Subject not available",
    domain:record.domain||"Not provided",
    score,
    status:statusFor(score),
-   date:null,
+   date:record.date||null,
+   source:record.source||"gmail",
    auth,
    findings,
    headers:{
@@ -1669,30 +1737,156 @@ if (!calm) {
    rawBackendRecord:record
   };
  }
- async function loadEmails(){
-  if(!apiBase){emails=[];scanError="API base URL is not configured.";scanState="Not connected";$("#sidebarConnection").textContent="API connection not configured";render();return}
-  scanError="";
-  scanState="Scanning…";
-  $("#sidebarConnection").textContent="Scanning Gmail…";
+ function stopStatusPolling(){
+  if(scanStatusTimer){clearInterval(scanStatusTimer);scanStatusTimer=null}
+ }
+ async function pollScanStatus(){
+  if(!apiBase)return;
   try{
-   const data=await api("/emails/scan?limit=20",{method:"POST"});
+   const status=await api("/emails/status");
+   if(!scanInProgress && !status.in_progress)return;
+   scanStage=status.stage||scanStage;
+   scanStageMessage=status.message||scanStageMessage;
+   scanAuthUrl=status.auth_url||null;
+   if(status.stage==="error"){
+    scanFailedStage=status.failed_stage||"";
+    scanError=status.error||status.message||"Gmail authentication failed.";
+    scanState="Failed";
+   }else{
+    scanState=status.message||scanState;
+    $("#sidebarConnection").textContent=status.message||"Connecting to Gmail…";
+   }
+   if(currentPage==="dashboard")render();
+  }catch{}
+ }
+ function startStatusPolling(){
+  stopStatusPolling();
+  pollScanStatus();
+  scanStatusTimer=setInterval(pollScanStatus,750);
+ }
+ function renderScanProgress(){
+  if(!scanInProgress && !scanError && !scanNoNewEmails)return "";
+  if(scanError){
+   const stageLabel=OAUTH_STAGE_LABELS[scanFailedStage]||scanFailedStage||"Gmail connection";
+   return `<div class="notice" role="alert" style="margin-bottom:16px;border-color:color-mix(in srgb,var(--high) 55%,var(--border));background:color-mix(in srgb,var(--high) 10%,var(--card))">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+     <div>
+      <strong style="color:var(--high)">Gmail connection failed at stage: ${esc(stageLabel)}</strong>
+      <p style="margin-top:5px">${esc(scanError)}</p>
+     </div>
+     <button class="app-btn primary" id="retryGmailBtn">↻ Retry Connect Gmail</button>
+    </div>
+   </div>`;
+  }
+  if(scanNoNewEmails){
+   return `<div class="notice" style="margin-bottom:16px;border-color:color-mix(in srgb,var(--low) 45%,var(--border));background:color-mix(in srgb,var(--low) 8%,var(--card))">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+     <div>
+      <strong style="color:var(--low)">Connected to Gmail</strong>
+      <p style="margin-top:4px">No new unseen Gmail messages from the last 24 hours were found. Previously scanned emails are saved in History.</p>
+     </div>
+     <button class="app-btn" data-go="history">View History →</button>
+    </div>
+   </div>`;
+  }
+  const activeRank=STAGE_ORDER[scanStage]??0;
+  const stepsHtml=OAUTH_PROGRESS_STEPS.map((step,idx)=>{
+   const stepRank=idx+1;
+   const done=activeRank>stepRank;
+   const active=activeRank===stepRank;
+   const icon=done?"✓":active?"●":"○";
+   const color=done?"var(--low)":active?"var(--cyan)":"var(--muted)";
+   return `<div style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:${color};font-weight:${active?700:500}"><span>${icon}</span><span>${esc(step.label)}</span></div>`;
+  }).join("");
+  const openAuthButton=scanAuthUrl
+   ?`<a class="app-btn primary" href="${esc(scanAuthUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px">Open Google Sign-In ↗</a>`
+   :"";
+  return `<section class="surface" role="status" aria-live="polite" style="margin-bottom:16px;border-color:color-mix(in srgb,var(--cyan) 45%,var(--border))">
+   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+    <div>
+     <strong style="color:var(--cyan)">${esc(scanStageMessage||"Connecting to Gmail…")}</strong>
+     <p class="sub" style="margin-top:4px">If the Google popup didn't open automatically, use the button to open sign-in manually.</p>
+    </div>
+    ${openAuthButton}
+   </div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">${stepsHtml}</div>
+  </section>`;
+ }
+ async function loadEmails(){
+  if(scanInProgress)return;
+  if(!apiBase){emails=[];scanError="API base URL is not configured.";scanFailedStage="oauth_setup";scanNoNewEmails=false;scanState="Not connected";$("#sidebarConnection").textContent="API connection not configured";render();return}
+  scanInProgress=true;
+  scanError="";
+  scanFailedStage="";
+  scanNoNewEmails=false;
+  scanAuthUrl=null;
+  scanStage="starting";
+  scanStageMessage="Google authentication started…";
+  scanState="Google authentication started…";
+  $("#sidebarConnection").textContent="Connecting to Gmail…";
+  const refreshButton=$("#refreshBtn");
+  if(refreshButton){refreshButton.disabled=true;refreshButton.textContent="Connecting…"}
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),315000);
+  render();
+  startStatusPolling();
+  try{
+   const data=await api("/emails/scan?limit=20",{method:"POST",signal:controller.signal});
    emails=(data.emails||[]).map(normalizeBackendEmail);
-   scanState=emails.length?"Connected":"No new emails";
-   $("#sidebarConnection").textContent=emails.length?"API connected":"No unseen emails";
-   if(!emails.length)toast("Scan completed. No unseen Gmail messages were returned.");
-   render();
+   scanAuthUrl=null;
+   scanStage="completed";
+   scanNoNewEmails=emails.length===0;
+   scanStageMessage=emails.length?`Emails loaded successfully (${emails.length}).`:"Connected; no new unseen emails";
+   scanState=emails.length?"Emails loaded successfully":"Connected; no new emails";
+   $("#sidebarConnection").textContent="Gmail connected";
+   if(!emails.length)toast("Connected to Gmail. No unseen messages in the last 24 hours.");
+   else toast(`${emails.length} new email(s) loaded successfully.`);
   }catch(err){
    emails=[];
-   scanState="Unavailable";
+   scanAuthUrl=null;
+   scanNoNewEmails=false;
+   scanState="Failed";
    const detail=String(err?.message||err);
-   scanError=detail.includes("Google OAuth client credentials were not found")
-    ?"Gmail OAuth credentials are missing. Add credentials.json to the project root (or set GOOGLE_OAUTH_CREDENTIALS), then retry."
-    :`Email scan failed: ${detail}`;
+   const stageMatch=detail.match(/—\s*([a-z_]+):/i);
+   scanFailedStage=stageMatch?stageMatch[1]:(err?.name==="AbortError"?"waiting_for_google_authorization":"");
+   if(err?.name==="AbortError"){
+    scanError="Timed out before the backend returned a result. Check backend logs for the last completed Gmail/OAuth stage, then retry.";
+   }else if(detail.includes("Failed to fetch")||detail.includes("NetworkError")){
+    scanFailedStage="backend_unreachable";
+    scanError=`Could not reach the backend API at ${apiBase}. Make sure the FastAPI server is running (uvicorn backend.src.api:app --host 127.0.0.1 --port 8000) and CORS allows this frontend origin.`;
+   }else if(detail.includes("Google OAuth client credentials were not found")){
+    scanFailedStage="oauth_setup";
+    scanError="Gmail OAuth credentials are missing. Add credentials.json to the project root (or set GOOGLE_OAUTH_CREDENTIALS), then retry.";
+   }else{
+    scanError=detail;
+   }
    $("#sidebarConnection").textContent="Gmail scan unavailable";
-   toast(scanError);
+   toast("Gmail scan failed. See dashboard for details.");
+  }finally{
+   stopStatusPolling();
+   clearTimeout(timeout);
+   scanInProgress=false;
+   if(refreshButton){refreshButton.disabled=false;refreshButton.textContent="↻ Refresh"}
    render();
   }
  }
+ async function loadHistory(){
+  if(!apiBase){historyEmails=[];historyError="API base URL is not configured.";historyState="Unavailable";if(currentPage==="history")render();return}
+  historyState="Loading…";
+  historyError="";
+  try{
+   const data=await api("/emails/history?limit=100");
+   historyEmails=(data.emails||[]).map(normalizeBackendEmail);
+   historyState=historyEmails.length?`${historyEmails.length} saved analyses`:"No saved analyses";
+  }catch(err){
+   historyEmails=[];
+   historyError=String(err?.message||err);
+   historyState="Unavailable";
+  }
+  if(currentPage==="history")render();
+ }
+ const allRecords=()=>[...emails,...historyEmails.filter(item=>!emails.some(current=>current.id===item.id))];
+ const findRecord=id=>allRecords().find(item=>item.id===id);
  const metric=(label,value,note)=>`<article class="metric"><div class="metric-label">${label}</div><div class="metric-num">${value}</div><div class="metric-label">${note}</div></article>`;
  const badge=(s)=>`<span class="pill ${riskClass(Number(s))}">${esc(statusFor(Number(s)))}</span>`;
  const tableRows=(rows)=>rows.map(e=>`<tr data-open="${esc(e.id)}"><td>${esc(e.sender)}</td><td>${esc(e.subject)}</td><td>${esc(e.domain)}</td><td><strong>${Number(e.score)||0}</strong></td><td>${badge(e.score)}</td><td>${dateFmt(e.date)}</td></tr>`).join("");
@@ -1701,7 +1895,7 @@ if (!calm) {
   const high=emails.filter(e=>e.score>=70).length,review=emails.filter(e=>e.score>=30&&e.score<70).length,low=emails.filter(e=>e.score<30).length;
   const total=emails.length||0, pct=n=>total?Math.round(n/total*100):0;
   return `<div class="page-head"><div><h1>Dashboard</h1><p class="sub">Overview of analysed email activity and items that need attention.</p></div><button class="app-btn primary" data-go="investigations">View investigations →</button></div>
-  ${scanError?`<div class="notice" role="alert" style="margin-bottom:16px">${esc(scanError)}</div>`:scanState==="No new emails"?`<div class="notice" style="margin-bottom:16px">Scan completed successfully. No unseen Gmail messages from the last 24 hours were found.</div>`:""}
+  ${renderScanProgress()}
   <div class="grid metrics">${metric("Emails analysed",total,"Available records")}${metric("High risk",high,"Requires priority review")}${metric("Needs review",review,"Manual verification suggested")}${metric("Reports",total,"Available investigation records")}</div>
   <div class="grid two-col"><section class="surface"><h2>Risk distribution</h2><div class="risk-bars">
    <div class="bar-line"><span>Low</span><div class="bar-track"><div class="bar-fill" style="width:${pct(low)}%;background:var(--low)"></div></div><b>${low}</b></div>
@@ -1717,16 +1911,22 @@ if (!calm) {
   <section class="surface"><div class="toolbar"><input id="searchFilter" class="field search" placeholder="Search sender, subject or domain" aria-label="Search investigations"><select id="riskFilter" class="field"><option value="all">Risk: All</option><option value="high">High risk</option><option value="review">Needs review</option><option value="low">Low</option></select><select id="authFilter" class="field"><option value="all">Auth: All</option><option value="fail">Any failure</option><option value="pass">All pass</option></select><select id="sortFilter" class="field"><option value="new">Newest</option><option value="old">Oldest</option><option value="scoreHigh">Highest score</option><option value="scoreLow">Lowest score</option></select><button class="app-btn" id="clearFilters">Clear filters</button></div><div id="investigationTable">${table(emails)}</div></section>`;
  }
  function manual(){
-  return `<div class="page-head"><div><h1>Analyze an Email</h1><p class="sub">Manual raw-email analysis is not available in the connected backend.</p></div></div>
+  return `<div class="page-head"><div><h1>Analyze an Email</h1><p class="sub">Submit an email for the scanner's rule-based analysis.</p></div></div>
   <section class="surface">
-   <div class="notice">The backend currently scans unseen Gmail messages only. It has no endpoint for submitting pasted email content, so this page will not submit or analyze your text.</div>
+   <div class="notice">Analysis runs locally through the backend. The email will not be sent to an AI service, and raw content is not saved in history.</div>
    <label for="manualEmail"><strong>Raw email content or headers</strong></label>
-   <textarea id="manualEmail" class="field manual-email" placeholder="Paste an email or its headers here. Analysis is unavailable until backend support is added."></textarea>
-   <button class="app-btn primary" style="margin-top:12px" disabled>Analyze Email — Unavailable</button>
+   <textarea id="manualEmail" class="field manual-email" placeholder="From: sender@example.com&#10;Subject: Example&#10;Content-Type: text/plain&#10;&#10;Paste the raw email or headers and body."></textarea>
+   <p id="manualError" class="sub" role="alert" style="display:none;margin-top:10px"></p>
+   <button class="app-btn primary" id="analyzeEmailBtn" style="margin-top:12px">Analyze Email</button>
   </section>`;
  }
+ function historyPage(){
+  return `<div class="page-head"><div><h1>Analysis history</h1><p class="sub">Recent Gmail scans and manual analyses stored locally by the backend.</p></div><button class="app-btn" id="refreshHistory">↻ Refresh history</button></div>
+  ${historyError?`<div class="notice" role="alert">${esc(historyError)}</div>`:""}
+  <section class="surface"><p class="sub" style="margin-bottom:12px">${esc(historyState)}. History stores analysis summaries, not raw email bodies.</p>${historyEmails.length?table(historyEmails):`<div class="empty">${historyState==="Loading…"?"Loading saved analyses…":"No saved analysis history yet."}</div>`}</section>`;
+ }
  function detail(){
-  const e=emails.find(x=>x.id===selectedId)||emails[0];if(!e)return `<div class="empty">Select an investigation first.</div>`;
+  const e=findRecord(selectedId)||emails[0];if(!e)return `<div class="empty">Select an investigation first.</div>`;
   return `<div class="page-head"><div><button class="app-btn" data-go="investigations">← Back to investigations</button><h1 style="margin-top:16px">${esc(e.subject)}</h1><p class="sub">${esc(e.sender)} · ${esc(e.domain)} · ${dateFmt(e.date)}</p></div><div style="text-align:right"><div class="score-ring">${Number(e.score)||0}<span style="font-size:1rem;color:var(--muted)"> /100</span></div>${badge(e.score)}<p class="sub">Heuristic risk indicator</p></div></div>
   <div class="notice">The risk score is a heuristic indicator based on available signals, not a probability of malicious activity.</div>
   <div class="grid detail-grid"><section class="surface"><h2>Security findings</h2>${(e.findings||[]).map(f=>`<article class="finding"><div class="finding-top"><div><h3>${esc(f.title)}</h3><p>${esc(f.category||"Finding")} · Evidence: ${esc(f.evidence)}</p></div><strong style="color:var(--high)">+${Number(f.points)||0}</strong></div></article>`).join("")||`<p class="sub">No configured findings were returned for this record.</p>`}
@@ -1735,7 +1935,7 @@ if (!calm) {
   <h2 style="margin-top:22px">Security advisory</h2><p class="sub">${esc(e.advisory?.summary||"No advisory available.")}</p><h3 style="margin-top:15px">Recommendations</h3><ul class="sub" style="padding-left:18px">${(e.advisory?.recommendations||[]).map(x=>`<li style="margin:6px 0">${esc(x)}</li>`).join("")}</ul></aside></div>`;
  }
  function forensics(){
-  const e=emails.find(x=>x.id===selectedId)||emails[0];if(!e)return `<div class="empty">No investigation selected.</div>`;
+  const e=findRecord(selectedId)||emails[0];if(!e)return `<div class="empty">No investigation selected.</div>`;
   const location=e.geolocation;
   const latitude=location?.latitude,longitude=location?.longitude;
   const lat=Number(latitude),lng=Number(longitude);
@@ -1751,7 +1951,8 @@ if (!calm) {
   <section class="surface" style="margin-top:16px"><h2>URLs (plain text)</h2>${(e.urls||[]).map(u=>`<div class="kv"><span>URL</span><code>${esc(u)}</code></div>`).join("")||`<p class="sub">No URLs returned.</p>`}<h2 style="margin-top:20px">HTML analysis</h2><p class="sub">Raw HTML and password/hidden-element indicators are not exposed by the live API.</p></section>`;
  }
  function reports(){
-  return `<div class="page-head"><div><h1>Reports</h1><p class="sub">Review investigation summaries and export the available report data.</p></div></div><section class="surface"><div class="notice">PDF generation is not exposed by the live API. Use the existing backend CLI workflow for PDF reports.</div>${table(emails)}<p class="sub" style="margin-top:12px">Choose a record to preview its report or download the live backend JSON result.</p><div id="reportActions" class="toolbar" style="margin-top:14px"><select id="reportSelect" class="field">${emails.map(e=>`<option value="${esc(e.id)}">${esc(e.sender)} — ${esc(e.subject)}</option>`).join("")}</select><button class="app-btn" id="previewReport">Preview report</button><button class="app-btn primary" id="downloadReport">Download JSON</button></div><div id="reportPreview"></div></section>`;
+  const records=allRecords();
+  return `<div class="page-head"><div><h1>Reports</h1><p class="sub">Export the backend's original findings and score as JSON and PDF.</p></div></div><section class="surface"><div class="notice">Reports are generated locally. AI review is disabled.</div>${table(records)}<p class="sub" style="margin-top:12px">Choose an analysis to preview it or download a ZIP containing its JSON and PDF reports.</p><div id="reportActions" class="toolbar" style="margin-top:14px"><select id="reportSelect" class="field">${records.map(e=>`<option value="${esc(e.id)}">${esc(e.sender)} — ${esc(e.subject)}</option>`).join("")}</select><button class="app-btn" id="previewReport">Preview report</button><button class="app-btn primary" id="downloadReport">Download JSON + PDF</button></div><div id="reportPreview"></div></section>`;
  }
  function settings(){
   return `<div class="page-head"><div><h1>Settings</h1><p class="sub">Connect the application to your backend and configure its appearance.</p></div></div>
@@ -1762,7 +1963,7 @@ if (!calm) {
  function initializeGeoMap(){
   const element=$("#geoMap");
   if(!element)return;
-  const email=emails.find(item=>item.id===selectedId)||emails[0];
+  const email=findRecord(selectedId)||emails[0];
   const location=email?.geolocation;
   const lat=Number(location?.latitude),lng=Number(location?.longitude);
   if(!window.L){
@@ -1780,23 +1981,51 @@ if (!calm) {
    .bindPopup(`<strong>${esc(place)}</strong><br>IP: ${esc(originIp)}<br>Network: ${esc(network)}`);
  }
  function render(){
-  const titles={dashboard:"Dashboard",investigations:"Investigations",manual:"Analyze an Email",detail:"Investigation detail",forensics:"Forensic intelligence",reports:"Reports",settings:"Settings"};
+  const titles={dashboard:"Dashboard",investigations:"Investigations",manual:"Analyze an Email",history:"Analysis history",detail:"Investigation detail",forensics:"Forensic intelligence",reports:"Reports",settings:"Settings"};
   $("#topTitle").textContent=titles[currentPage]||"Dashboard";
   navButtons.forEach(b=>b.classList.toggle("active",b.dataset.page===currentPage || (currentPage==="detail"&&b.dataset.page==="investigations")));
-  const views={dashboard,investigations,manual,detail,forensics,reports,settings};
+  const views={dashboard,investigations,manual,history:historyPage,detail,forensics,reports,settings};
   pageContent.innerHTML=(views[currentPage]||dashboard)();
+  if(currentPage==="dashboard" && $("#retryGmailBtn")) $("#retryGmailBtn").onclick=loadEmails;
   if(currentPage==="investigations") bindFilters();
   if(currentPage==="forensics") initializeGeoMap();
+  if(currentPage==="manual"){
+   $("#analyzeEmailBtn").onclick=async()=>{
+    const rawEmail=$("#manualEmail").value;
+    const error=$("#manualError");
+    if(!rawEmail.trim()){error.textContent="Paste an email before submitting.";error.style.display="block";return}
+    const button=$("#analyzeEmailBtn");
+    button.disabled=true;
+    button.textContent="Analyzing…";
+    error.style.display="none";
+    try{
+     const result=await api("/emails/analyze",{method:"POST",body:JSON.stringify({raw_email:rawEmail})});
+     const email=normalizeBackendEmail(result);
+     emails=[email,...emails.filter(item=>item.id!==email.id)];
+     historyEmails=[email,...historyEmails.filter(item=>item.id!==email.id)];
+     selectedId=email.id;
+     go("detail");
+     toast("Email analysis completed.");
+    }catch(err){
+     error.textContent=String(err?.message||err);
+     error.style.display="block";
+    }finally{
+     const currentButton=$("#analyzeEmailBtn");
+     if(currentButton){currentButton.disabled=false;currentButton.textContent="Analyze Email"}
+    }
+   };
+  }
+  if(currentPage==="history") $("#refreshHistory").onclick=loadHistory;
   if(currentPage==="settings"){
    $("#themeSelect").value=app.dataset.theme;
     $("#saveApi").onclick=()=>{apiBase=$("#apiUrl").value.trim().replace(/\/$/,"");window.MAILFORENSICS_CONFIG={...(window.MAILFORENSICS_CONFIG||{}),apiBaseUrl:apiBase};$("#sidebarConnection").textContent=apiBase?"API configured":"API connection not configured";$("#apiStatus").textContent=apiBase?"URL saved. Testing connection…":"Not connected";toast("API URL saved for this session.");loadEmails()};
    $("#testApi").onclick=async()=>{const url=$("#apiUrl").value.trim().replace(/\/$/,"");if(!url){$("#apiStatus").textContent="Enter an API base URL first.";return}try{const r=await fetch(url+"/health");if(!r.ok)throw new Error("HTTP "+r.status);$("#apiStatus").textContent="Connection successful";toast("API health check passed.")}catch(err){$("#apiStatus").textContent="Connection failed: "+err.message;toast("Could not reach the health endpoint.")}};
   }
   if(currentPage==="reports"){
-   $("#previewReport").onclick=()=>{const e=emails.find(x=>x.id===$("#reportSelect").value);$("#reportPreview").innerHTML=e?`<div class="finding"><h3>${esc(e.subject)}</h3><p>${esc(e.sender)} · Score ${e.score}/100 · ${esc(statusFor(e.score))}</p><p>${esc(e.advisory?.summary||"No summary available.")}</p></div>`:""};
-   $("#downloadReport").onclick=()=>downloadJson(emails.find(x=>x.id===$("#reportSelect").value));
+   $("#previewReport").onclick=()=>{const e=findRecord($("#reportSelect").value);$("#reportPreview").innerHTML=e?`<div class="finding"><h3>${esc(e.subject)}</h3><p>${esc(e.sender)} · Score ${e.score}/100 · ${esc(statusFor(e.score))}</p><p>${esc(e.advisory?.summary||"AI review not requested.")}</p></div>`:""};
+   $("#downloadReport").onclick=()=>downloadReportArchive(findRecord($("#reportSelect").value));
   }
-  if(currentPage==="detail" && $("#downloadCurrent")) $("#downloadCurrent").onclick=()=>downloadJson(emails.find(x=>x.id===selectedId));
+  if(currentPage==="detail" && $("#downloadCurrent")) $("#downloadCurrent").onclick=()=>downloadJson(findRecord(selectedId));
  }
  function bindFilters(){
   const apply=()=>{
@@ -1814,7 +2043,15 @@ if (!calm) {
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`mailforensics-${e.id}.json`;a.click();URL.revokeObjectURL(url);toast("JSON report downloaded.");
  }
- function go(page){currentPage=page;render();$("#appSidebar").classList.remove("open");pageContent.focus({preventScroll:true});}
+ async function downloadReportArchive(e){
+  if(!e){toast("No report record selected.");return}
+  try{
+   const blob=await apiBlob("/reports",{email:e.rawBackendRecord||e});
+   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`mailforensics-${e.id}-report.zip`;a.click();URL.revokeObjectURL(url);
+   toast("JSON and PDF report downloaded.");
+  }catch(err){toast("Could not generate report: "+String(err?.message||err))}
+ }
+ function go(page){currentPage=page;render();$("#appSidebar").classList.remove("open");pageContent.focus({preventScroll:true});if(page==="history")loadHistory();}
  document.addEventListener("click",e=>{
   const nav=e.target.closest("#app [data-page]");if(nav){go(nav.dataset.page);return}
   const row=e.target.closest("#app tr[data-open]");if(row){selectedId=row.dataset.open;go("detail");return}

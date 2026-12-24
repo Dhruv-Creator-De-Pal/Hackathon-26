@@ -7,3 +7,4 @@ geoip2==5.4.0
 whoisit==4.1.0
 fastapi==0.168.0
 uvicorn==0.56.0
+reportlab>=4.2,<5
